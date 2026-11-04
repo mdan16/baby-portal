@@ -1,0 +1,18 @@
+# 自宅クラスタ用。実装前チェックリスト（docs/requirements.md 7）で確認した値に書き換える
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: baby-portal # 既存の PVC がある Namespace
+resources:
+  - ../../base
+images:
+  - name: baby-portal
+    newName: registry.local/baby-portal
+    newTag: latest # deploy.sh が git の短いハッシュに差し替える
+patches:
+  - target:
+      kind: StatefulSet
+      name: postgres
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/volumes/0/persistentVolumeClaim/claimName
+        value: REPLACE_WITH_EXISTING_PVC # 既存の PVC 名

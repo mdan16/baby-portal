@@ -3,3 +3,8 @@ build/
 dist/
 .env
 *.dump
+# 平文の Secret をコミットしない（雛形と暗号化済みだけを置く）
+deploy/secrets/*.yaml
+!deploy/secrets/*.example.yaml
+!deploy/secrets/*.enc.yaml
+!deploy/secrets/.sops.yaml
