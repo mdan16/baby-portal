@@ -1,0 +1,498 @@
+{
+  "id": "d0fb07f0-b51b-4948-8c7a-67138a1e23e3",
+  "prevId": "9c044c2b-af88-46a7-bf53-c90f90f3e8c9",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "piyolog.children": {
+      "name": "children",
+      "schema": "piyolog",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "smallserial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "birth_date": {
+          "name": "birth_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "children_slug_unique": {
+          "name": "children_slug_unique",
+          "columns": [
+            "slug"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "piyolog.events": {
+      "name": "events",
+      "schema": "piyolog",
+      "columns": {
+        "child_id": {
+          "name": "child_id",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value_num": {
+          "name": "value_num",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "value_unit": {
+          "name": "value_unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "left_sec": {
+          "name": "left_sec",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "right_sec": {
+          "name": "right_sec",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_side": {
+          "name": "last_side",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "foot_left_cm": {
+          "name": "foot_left_cm",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "foot_right_cm": {
+          "name": "foot_right_cm",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "poop_amount": {
+          "name": "poop_amount",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "poop_hardness": {
+          "name": "poop_hardness",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "poop_color": {
+          "name": "poop_color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "memo": {
+          "name": "memo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "raw": {
+          "name": "raw",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "first_seen_at": {
+          "name": "first_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_seen_at": {
+          "name": "last_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_changed_at": {
+          "name": "content_changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "events_child_occurred_idx": {
+          "name": "events_child_occurred_idx",
+          "columns": [
+            {
+              "expression": "child_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"piyolog\".\"events\".\"deleted_at\" is null",
+          "concurrently": false
+        },
+        "events_child_type_occurred_idx": {
+          "name": "events_child_type_occurred_idx",
+          "columns": [
+            {
+              "expression": "child_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"piyolog\".\"events\".\"deleted_at\" is null",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "events_child_id_children_id_fk": {
+          "name": "events_child_id_children_id_fk",
+          "tableFrom": "events",
+          "columnsFrom": [
+            "child_id"
+          ],
+          "tableTo": "children",
+          "schemaTo": "piyolog",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "events_child_id_event_id_pk": {
+          "name": "events_child_id_event_id_pk",
+          "columns": [
+            "child_id",
+            "event_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "piyolog.feed_fetches": {
+      "name": "feed_fetches",
+      "schema": "piyolog",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigserial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "child_id": {
+          "name": "child_id",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "http_status": {
+          "name": "http_status",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error_code": {
+          "name": "error_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "schema_version": {
+          "name": "schema_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "generated_at": {
+          "name": "generated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "range_from": {
+          "name": "range_from",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "range_to": {
+          "name": "range_to",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "n_records": {
+          "name": "n_records",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "n_inserted": {
+          "name": "n_inserted",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "n_changed": {
+          "name": "n_changed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "n_deleted": {
+          "name": "n_deleted",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "n_restored": {
+          "name": "n_restored",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "feed_fetches_child_started_idx": {
+          "name": "feed_fetches_child_started_idx",
+          "columns": [
+            {
+              "expression": "child_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "started_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "feed_fetches_child_id_children_id_fk": {
+          "name": "feed_fetches_child_id_children_id_fk",
+          "tableFrom": "feed_fetches",
+          "columnsFrom": [
+            "child_id"
+          ],
+          "tableTo": "children",
+          "schemaTo": "piyolog",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "piyolog.feed_state": {
+      "name": "feed_state",
+      "schema": "piyolog",
+      "columns": {
+        "child_id": {
+          "name": "child_id",
+          "type": "smallint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "period": {
+          "name": "period",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'24h'"
+        },
+        "url_issued_at": {
+          "name": "url_issued_at",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "url_expires_days": {
+          "name": "url_expires_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 90
+        },
+        "last_attempt_at": {
+          "name": "last_attempt_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_success_at": {
+          "name": "last_success_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_error_code": {
+          "name": "last_error_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "consecutive_failures": {
+          "name": "consecutive_failures",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "next_allowed_at": {
+          "name": "next_allowed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "feed_state_child_id_children_id_fk": {
+          "name": "feed_state_child_id_children_id_fk",
+          "tableFrom": "feed_state",
+          "columnsFrom": [
+            "child_id"
+          ],
+          "tableTo": "children",
+          "schemaTo": "piyolog",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {
+    "piyolog": "piyolog"
+  },
+  "views": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

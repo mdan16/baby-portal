@@ -1,6 +1,5 @@
 // poller / migrate / cli を dist/ に1ファイルずつまとめる（SvelteKit は M2 で別に build/ へ出す）
 import { build } from 'esbuild';
-import { cp } from 'node:fs/promises';
 
 await build({
   entryPoints: {
@@ -16,4 +15,3 @@ await build({
   packages: 'external',
   sourcemap: true,
 });
-await cp('drizzle', 'dist/drizzle', { recursive: true });
