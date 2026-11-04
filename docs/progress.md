@@ -19,7 +19,7 @@
 | 4 | フィード同期（upsert・論理削除・バックオフ） | 完了 | `test/piyolog-sync.test.ts`（新規→編集→削除→復活、各エラーで events 不変、バックオフ、古いレスポンス、poller ロールで実行） |
 | 5 | 睡眠区間と日次集計のビュー | 完了 | `test/piyolog-views.test.ts`（全 status、JST 日付、日またぎの分割、未入力は null） |
 | 6 | ポーラーのエントリポイントと CLI | 完了 | `test/poller-cli.test.ts`（実プロセスで cli→poller、終了コード、ログにURLなし）、`npm run build`。`scripts/kcli.sh` は単位7で作る |
-| 7 | K8s マニフェスト（postgres・migrate・poller） | 未着手 | |
+| 7 | K8s マニフェスト（postgres・migrate・poller） | 設計済 | design.md 7.5、7.7 |
 
 ## M2〜M6
 

@@ -598,13 +598,15 @@ Claude → propose_*（tool_use）
 
 | Secret | キー |
 |---|---|
-| `postgres-owner` | `password` |
-| `db-roles` | `poller_password`、`portal_password`、`backup_password` |
-| `piyolog-feeds` | `<child slug>`（フィードURL） |
+| `postgres-owner` | `password`（`app_owner`） |
+| `db-roles` | `POLLER_PASSWORD`、`PORTAL_PASSWORD`、`BACKUP_PASSWORD` |
+| `piyolog-feeds` | `PIYOLOG_FEED_URL_<SLUG>`（キー名をそのまま環境変数にする。`envFrom` で渡す） |
 | `anthropic` | `api_key` |
 | `backup` | `RESTIC_PASSWORD`、`RESTIC_REPOSITORY`、`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` |
 
 - `deploy/secrets/*.enc.yaml` を `sops -d ... | kubectl apply -f -` で適用する。age の秘密鍵はリポジトリに置かない
+- 雛形は `deploy/secrets/*.example.yaml`（値はダミー）。コピーして値を入れ、`sops -e` で暗号化してから `.enc.yaml` としてコミットする。平文の `*.yaml`（example と enc 以外）は `.gitignore` で除外する
+- DBのパスワードは URL にそのまま埋め込むため、英数字だけにする（`openssl rand -hex 24`）
 - フィードURLを差し替える手順は [runbooks/feed-rotation.md](runbooks/feed-rotation.md)
 
 ### 7.6 ノード
@@ -612,6 +614,34 @@ Claude → propose_*（tool_use）
 - OS の自動更新は深夜の時間帯に限る：`（ノードの自動更新を日曜 03:00-05:00 に限る）`。K8s のチャンネルは固定する
 - hostpath の実体は `<ノード上のパス>`。正確なパスを runbook に記録する
 - ノードのディスクは LUKS を推奨する
+
+### 7.7 マニフェストの構成（M1 時点）
+
+```
+deploy/
+  Dockerfile              アプリイメージ（node:22-slim。dist/ と drizzle/ と本番依存だけを入れる）
+  k8s/
+    base/                 kustomization.yaml
+      postgres.yaml       StatefulSet + Service(ClusterIP)
+      migrate.yaml        Job
+      poller.yaml         CronJob
+      networkpolicy.yaml  postgres / poller / migrate / cli
+    overlays/home/        namespace、既存PVC名、イメージのタグを差し替える
+  secrets/                *.example.yaml、.sops.yaml
+scripts/
+  deploy.sh               イメージのビルド・push → migrate Job → 待つ → 残りを apply
+  kcli.sh                 使い捨ての Pod で CLI を実行する
+```
+
+- ラベル：`app.kubernetes.io/name`（postgres / migrate / poller / cli / portal / backup）と `app.kubernetes.io/part-of: baby-portal`。NetworkPolicy はこのラベルで選ぶ
+- **Namespace 全体の default-deny は置かない**（既存の PVC と同じ Namespace に他のものがあるかもしれないため）。NetworkPolicy は自分の Pod だけを `podSelector` で選び、選ばれた Pod だけが制限される
+- 接続文字列は Pod の env で組み立てる：`DATABASE_URL=postgres://poller:$(POLLER_PASSWORD)@postgres:5432/babyportal`（Kubernetes の `$(VAR)` 展開）
+- イメージ：ノード上のローカルレジストリに push し、マニフェストでは `registry.local/baby-portal:<tag>` を指定する。Mac でビルドするときは `--platform linux/amd64`（ノードのアーキテクチャに合わせる。`deploy.sh` の変数）
+- migrate Job は名前が固定なので、`deploy.sh` が前の Job を消してから作り、`kubectl wait --for=condition=complete` で終わるのを待ってから poller を apply する。`ttlSecondsAfterFinished` も付ける
+- postgres：`POSTGRES_USER=app_owner`、`POSTGRES_DB=babyportal`。既存の PVC 名は overlay のパッチで指定する（base では `REPLACE_WITH_EXISTING_PVC`）
+- poller：`concurrencyPolicy: Forbid`、`startingDeadlineSeconds: 60`、`activeDeadlineSeconds: 90`、`backoffLimit: 0`（Job としてのリトライはしない。次の実行に任せる）
+- すべてのコンテナ：`readOnlyRootFilesystem`（postgres を除く）、`allowPrivilegeEscalation: false`、`runAsNonRoot`（postgres を除く。公式イメージは root で起動する）、requests/limits を設定する
+- この環境（開発機）には kubectl が無いので、`kubectl kustomize` は kubectl のコンテナイメージで実行して、出力を確認する
 
 ## 8. バックアップ
 
