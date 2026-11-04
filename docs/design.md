@@ -75,13 +75,25 @@ test/helpers/         テストごとの一時DB作成、偽feedサーバー
 | ロール | 用途 | 権限 |
 |---|---|---|
 | `app_owner` | migrate Job | スキーマ・全オブジェクトの所有者 |
-| `poller` | poller | `piyolog.*` に SELECT/INSERT/UPDATE、`app.system_status` に INSERT/UPDATE |
+| `poller` | poller | `piyolog.*` に SELECT/INSERT/UPDATE（`children` は SELECT のみ） |
 | `portal` | portal | `piyolog.*` は SELECT のみ。`health.*`・`app.*` は SELECT/INSERT/UPDATE。`health.record_revisions` は **SELECT/INSERT のみ** |
 | `backup` | pg_dump | 全スキーマ SELECT（`pg_read_all_data`）、`app.system_status` に INSERT/UPDATE |
 
 - 物理DELETEは誰にも付与しない（論理削除のみ）。例外は `app.sessions` と `app.invites`（期限切れの掃除）
 - スキーマは `piyolog` / `health` / `app` の3つ。GRANT はスキーマ単位で書ける
 - ロールのパスワードは Secret から渡す。ロールの作成はマイグレーション（`app_owner` が `CREATEROLE` を持つ）
+- 公式イメージでは `POSTGRES_USER`（＝`app_owner`）はスーパーユーザーになる。自宅用なのでそのまま使い、アプリの常駐プロセス（portal / poller）には `app_owner` の接続情報を渡さない
+- 例外的な権限：portal は設定画面のために `piyolog.children` の `display_name`・`birth_date` だけ UPDATE できる（列単位の GRANT）
+- CLI（子どもの登録、URL差し替えの記録、招待の発行）は管理用なので `app_owner` で接続する。portal の Pod では動かさず、使い捨ての Pod（`kubectl run --rm`）で実行する
+
+### 3.1.1 マイグレーションの運用
+
+- テーブルは Drizzle のスキーマ（`src/lib/server/db/schema/*.ts`、`pgSchema('piyolog')` など）から `drizzle-kit generate` で SQL を作る
+- ロール・GRANT・ビューは `drizzle-kit generate --custom` で空のマイグレーションを作り、手で SQL を書く。どちらも `drizzle/` に連番で並び、同じ仕組みで流れる
+- ロールはクラスタ全体で共有されるため、`create role` は「既に存在すればスキップ」にする（テストで一時DBを並行して作っても衝突しないように、`duplicate_object` を握りつぶす `do` ブロックにする）。ロールは `NOLOGIN` ではなく `LOGIN` で作り、パスワードは付けない
+- `src/migrate.ts`：`app_owner` で接続し、drizzle の migrator でマイグレーションを流す。続けて環境変数 `POLLER_PASSWORD` / `PORTAL_PASSWORD` / `BACKUP_PASSWORD` があれば `alter role ... password` で設定する（`format('%I','%L')` でエスケープし、値をログに出さない）
+- 後から追加するテーブルにも権限が付くよう、スキーマごとに `alter default privileges` を設定する。revisions のような例外はテーブルを作るマイグレーションで個別に `revoke` する
+- M1 で作るのは：3つのスキーマ、ロール、`piyolog.children` / `feed_state` / `feed_fetches` / `events`。health・app のテーブルは、それを使うマイルストーンで追加する。`app.system_status` は M5 で作り、ポーラーの状態は `feed_state` だけに持つ
 
 ### 3.2 piyolog スキーマ
 
