@@ -52,9 +52,21 @@ drizzle/              マイグレーションSQL（テーブル・ロール・G
 deploy/k8s/           kustomize（base + overlays/home）
 deploy/secrets/       SOPS(age) で暗号化した Secret
 docker/backup/        Dockerfile, backup.sh, prune.sh
-compose.yaml          ローカル開発：postgres:18 + 偽feedサーバー
+scripts/dev-db.sh     ローカル開発・テスト用の postgres:18 を起動（podman / docker）
 test/fixtures/feed/   フィードJSONのフィクスチャ
+test/helpers/         テストごとの一時DB作成、偽feedサーバー
 ```
+
+### 2.1 ビルドと開発環境
+
+- Node 22、npm（単一パッケージ）。TypeScript は `strict`、ESM
+- 主な依存：`drizzle-orm` + `postgres`（postgres.js）、`drizzle-kit`、`zod`（v4）、`pino`。テストは `vitest`
+- SvelteKit は M2 で導入する。M1 はサーバー側のコード（`src/lib/server/`、`src/poller/`、`src/cli/`、`src/migrate.ts`）だけを置く。`$lib` などのエイリアスは使わず相対パスで import する（SvelteKit 以外のエントリからも同じコードを使うため）
+- 本番用のビルド：SvelteKit は `build/`（adapter-node）、poller / migrate / cli は esbuild で `dist/*.js` に1ファイルずつまとめる
+- 開発中の実行は `tsx`（例：`npx tsx src/poller/main.ts`）
+- ローカルの DB：`scripts/dev-db.sh` が `postgres:18` を `localhost:55432` で起動する。コンテナランタイムは `CONTAINER` 環境変数で選び、既定は podman、無ければ docker
+- テストは実物の PostgreSQL に対して行う。`TEST_DATABASE_URL`（スーパーユーザー）に接続し、テストファイルごとに一時DBを作ってマイグレーションを流し、終わったら消す。DB が無いときはテストを失敗させる（黙ってスキップしない）
+- npm scripts：`check`（tsc --noEmit）、`test`、`db:generate`（drizzle-kit）、`migrate`、`poller`、`cli`、`build`
 
 ## 3. データベース
 
