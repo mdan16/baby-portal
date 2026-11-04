@@ -47,7 +47,7 @@ psql -h localhost -p 55432 -U postgres babyportal -c "
   union all select 'revisions', count(*), max(changed_at) from health.record_revisions;"
 ```
 
-本番の同じクエリの結果（バックアップ時刻時点）と比べる。`node build/cli.js restore-check` でも同じ確認ができるようにする。
+本番の同じクエリの結果（バックアップ時刻時点）と比べる。`scripts/kcli.sh restore-check`（M5 で追加） でも同じ確認ができるようにする。
 
 ## 6. 本番に戻す場合
 

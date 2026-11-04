@@ -23,7 +23,7 @@ URLをシェルの履歴・チャット・メモに残さない。
 ## 3. 発行日を記録する
 
 ```sh
-kubectl -n baby-portal exec deploy/portal -- node build/cli.js feed rotated --child <slug> --issued-at YYYY-MM-DD
+scripts/kcli.sh feed rotated --child <slug> --issued-at YYYY-MM-DD
 ```
 
 `feed_state.url_issued_at` が更新され、`consecutive_failures` と `next_allowed_at` がリセットされる。

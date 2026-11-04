@@ -369,6 +369,26 @@ feed_fetches に1行（成功・失敗とも。skipped は書かない）
 - `deps` には `sql`、`now()`、`fetch`、`random()`、`logger`、子どもごとのURLの取得関数を入れ、テストで差し替える
 - ログには `child`（slug）、`status`、`code`、件数、所要時間だけを出す
 
+### 4.2.2 エントリポイントと CLI
+
+**`src/poller/main.ts`**（CronJob。`poller` ロールで接続）
+
+- 環境変数：`DATABASE_URL`、子どもごとの `PIYOLOG_FEED_URL_<SLUG>`（slug を大文字にし、`-` を `_` にしたもの）、`LOG_LEVEL`
+- `piyolog.children` を id 順に読み、1人ずつ `pollChild` を呼ぶ。2人目以降は10秒空ける（仕様の「複数フィードを同時に叩かない」）
+- 終了コード：取得の失敗（404・429 など）は DB に記録した「想定内の結果」なので 0。DB に接続できないなどの想定外の例外だけ 1 にする（Job の失敗として kubectl で見える）
+- 子どもが1人も登録されていなければ警告を出して 0 で終わる
+
+**`src/cli/main.ts`**（管理用。`app_owner` で接続。`DATABASE_URL` を使う）
+
+| コマンド | 内容 |
+|---|---|
+| `child add --slug <slug> --name <表示名> [--birth-date YYYY-MM-DD]` | 子どもを登録し、feed_state も作る |
+| `feed rotated --child <slug> --issued-at YYYY-MM-DD` | URL差し替えの記録。`url_issued_at` を更新し、`consecutive_failures`・`next_allowed_at`・`last_error_code` をリセットする |
+| `feed status` | 子どもごとの feed_state と、直近の取得結果を表示する（URLは表示しない） |
+
+- 引数の解析は `node:util` の `parseArgs`。招待の発行（`invite`）は M2 で追加する
+- クラスタでは使い捨ての Pod で実行する：`kubectl -n baby-portal run cli --rm -it --restart=Never --image=<イメージ> --overrides=<app_owner の Secret を env に入れる指定> -- node dist/cli.js ...`。毎回書かずに済むよう `scripts/kcli.sh` にまとめる
+
 ### 4.3 秘密URLの扱い
 
 - Secret `piyolog-feeds` のキー `<slug>` にURLを入れ、`PIYOLOG_FEED_URL_<SLUG>` という環境変数で渡す
