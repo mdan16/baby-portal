@@ -21,6 +21,8 @@ spec:
             app.kubernetes.io/name: poller
         spec:
           restartPolicy: Never
+          imagePullSecrets:
+            - name: ghcr-pull
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000

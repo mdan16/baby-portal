@@ -11,6 +11,7 @@ const [image, ...args] = process.argv.slice(1);
 console.log(JSON.stringify({
   spec: {
     securityContext: { runAsNonRoot: true, runAsUser: 1000 },
+    imagePullSecrets: [{ name: "ghcr-pull" }],
     containers: [{
       name: "cli", image, stdin: true, tty: process.env.TTY === "1",
       command: ["node", "dist/cli.js", ...args],

@@ -5,4 +5,4 @@
 - [要件](docs/requirements.md)
 - [設計](docs/design.md)
 - [決定記録](docs/decisions.md)
-- 運用手順：[リストア](docs/runbooks/restore.md) / [フィードURLの差し替え](docs/runbooks/feed-rotation.md) / [アップグレード](docs/runbooks/upgrade.md)
+- 運用手順：[初回デプロイ](docs/runbooks/first-deploy.md) / [リストア](docs/runbooks/restore.md) / [フィードURLの差し替え](docs/runbooks/feed-rotation.md) / [アップグレード](docs/runbooks/upgrade.md)

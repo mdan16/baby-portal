@@ -19,18 +19,18 @@
 | 4 | フィード同期（upsert・論理削除・バックオフ） | 完了 | `test/piyolog-sync.test.ts`（新規→編集→削除→復活、各エラーで events 不変、バックオフ、古いレスポンス、poller ロールで実行） |
 | 5 | 睡眠区間と日次集計のビュー | 完了 | `test/piyolog-views.test.ts`（全 status、JST 日付、日またぎの分割、未入力は null） |
 | 6 | ポーラーのエントリポイントと CLI | 完了 | `test/poller-cli.test.ts`（実プロセスで cli→poller、終了コード、ログにURLなし）、`npm run build`。`scripts/kcli.sh` は単位7で作る |
-| 7 | K8s マニフェスト（postgres・migrate・poller） | 完了 | kustomize の出力を kubeconform で検証（7リソース）。イメージをビルドし、コンテナから migrate → cli → poller（poller ロール）→ ビューまでをローカルDBで確認 |
+| 7 | K8s マニフェスト（postgres・migrate・poller） | 完了 | イメージは GHCR（`ghcr.io/mdan16/baby-portal`、pull は `ghcr-pull`）。 kustomize の出力を kubeconform で検証（7リソース）。イメージをビルドし、コンテナから migrate → cli → poller（poller ロール）→ ビューまでをローカルDBで確認 |
 
 ### M1 の残り：自宅クラスタへのデプロイ（ユーザー作業が必要）
 
-ローカルでは完了条件（定期取得・upsert、エラー時に壊さない、睡眠区間と日次集計）を確認済み。クラスタで動かすには次が必要：
+ローカルでは完了条件（定期取得・upsert、エラー時に壊さない、睡眠区間と日次集計）を確認済み。手順は [runbooks/first-deploy.md](runbooks/first-deploy.md)。
 
-- [ ] 既存PVCの名前・Namespace を `deploy/k8s/overlays/home/kustomization.yaml` に入れる。PV の回収ポリシーを `Retain` にし、中身が空であることを確認する
-- [ ] ノードのアーキテクチャ（`PLATFORM`）。GHCR の PAT（push 用・pull 用）
-- [ ] age の鍵を作り、`deploy/secrets/.sops.yaml` に公開鍵を入れる。`secrets.example.yaml` から `secrets.enc.yaml` を作って apply する
-- [ ] `REGISTRY=... scripts/deploy.sh`
-- [ ] `scripts/kcli.sh child add --slug first --name <表示名>`、`scripts/kcli.sh feed rotated --child first --issued-at <発行日>`
-- [ ] 数分後に `scripts/kcli.sh feed status` で `last_success_at` が更新されていること
+- [ ] 1〜2. Mac の道具、ノードの準備（dns・CNI・OS の更新時間帯・kubeconfig）
+- [ ] 3. 既存 PVC の確認（Retain、未使用、空）と overlay への反映
+- [ ] 4. GHCR の PAT（push 用 `write:packages`、pull 用 `read:packages`）
+- [ ] 5. age の鍵と、暗号化した Secret（`secrets.enc.yaml`、`ghcr-pull.enc.yaml`）
+- [ ] 6. `scripts/deploy.sh`
+- [ ] 7. 子どもの登録、`feed status` で取得を確認
 
 ## M2〜M6
 

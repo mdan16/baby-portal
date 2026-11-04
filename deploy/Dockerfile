@@ -7,6 +7,7 @@ COPY . .
 RUN npm run build
 
 FROM docker.io/library/node:22-slim
+LABEL org.opencontainers.image.source=https://github.com/mdan16/baby-portal
 ENV NODE_ENV=production
 WORKDIR /app
 COPY package.json package-lock.json ./
