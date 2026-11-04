@@ -15,6 +15,13 @@
       "when": 1793787673940,
       "tag": "0001_roles_and_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793788012733,
+      "tag": "0002_sleep_and_daily_views",
+      "breakpoints": true
     }
   ]
 }
