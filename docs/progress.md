@@ -26,7 +26,7 @@
 ローカルでは完了条件（定期取得・upsert、エラー時に壊さない、睡眠区間と日次集計）を確認済み。クラスタで動かすには次が必要：
 
 - [ ] 既存PVCの名前・Namespace を `deploy/k8s/overlays/home/kustomization.yaml` に入れる。PV の回収ポリシーを `Retain` にし、中身が空であることを確認する
-- [ ] ノードのアーキテクチャ（`PLATFORM`）と registry のアドレス（`REGISTRY`）
+- [ ] ノードのアーキテクチャ（`PLATFORM`）。GHCR の PAT（push 用・pull 用）
 - [ ] age の鍵を作り、`deploy/secrets/.sops.yaml` に公開鍵を入れる。`secrets.example.yaml` から `secrets.enc.yaml` を作って apply する
 - [ ] `REGISTRY=... scripts/deploy.sh`
 - [ ] `scripts/kcli.sh child add --slug first --name <表示名>`、`scripts/kcli.sh feed rotated --child first --issued-at <発行日>`

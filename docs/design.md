@@ -572,7 +572,7 @@ Claude → propose_*（tool_use）
 
 ### 7.2 アプリ
 
-- イメージ：`registry.local/baby-portal:<git sha>`（ローカルレジストリ）。マルチステージビルドで、`build/` に index.js / poller.js / migrate.js / cli.js を出力する
+- イメージ：`ghcr.io/mdan16/baby-portal:<git sha>`（GitHub Container Registry、非公開）。マルチステージビルドで、`build/` に SvelteKit、`dist/` に poller.js / migrate.js / cli.js を出力する
 - migrate Job → portal Deployment の順に適用する（`deploy.sh`）
 - portal：requests 100m/256Mi、limits 1Gi。`TZ=Asia/Tokyo` は設定しない（DBとアプリはUTCで扱い、表示のときだけJSTにする）
 - poller CronJob：`*/2 * * * *`、`concurrencyPolicy: Forbid`、`startingDeadlineSeconds: 60`、`successfulJobsHistoryLimit: 1`、`failedJobsHistoryLimit: 3`、`activeDeadlineSeconds: 90`
@@ -601,6 +601,7 @@ Claude → propose_*（tool_use）
 | `postgres-owner` | `password`（`app_owner`） |
 | `db-roles` | `POLLER_PASSWORD`、`PORTAL_PASSWORD`、`BACKUP_PASSWORD` |
 | `piyolog-feeds` | `PIYOLOG_FEED_URL_<SLUG>`（キー名をそのまま環境変数にする。`envFrom` で渡す） |
+| `ghcr-pull` | `.dockerconfigjson`（GHCR の pull 用。`read:packages` の PAT） |
 | `anthropic` | `api_key` |
 | `backup` | `RESTIC_PASSWORD`、`RESTIC_REPOSITORY`、`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` |
 
@@ -629,14 +630,19 @@ deploy/
     overlays/home/        namespace、既存PVC名、イメージのタグを差し替える
   secrets/                *.example.yaml、.sops.yaml
 scripts/
-  deploy.sh               イメージのビルド・push → migrate Job → 待つ → 残りを apply
+  deploy.sh               イメージのビルド・GHCR へ push → migrate Job → 待つ → 残りを apply
   kcli.sh                 使い捨ての Pod で CLI を実行する
 ```
 
 - ラベル：`app.kubernetes.io/name`（postgres / migrate / poller / cli / portal / backup）と `app.kubernetes.io/part-of: baby-portal`。NetworkPolicy はこのラベルで選ぶ
 - **Namespace 全体の default-deny は置かない**（既存の PVC と同じ Namespace に他のものがあるかもしれないため）。NetworkPolicy は自分の Pod だけを `podSelector` で選び、選ばれた Pod だけが制限される
 - 接続文字列は Pod の env で組み立てる：`DATABASE_URL=postgres://poller:$(POLLER_PASSWORD)@postgres:5432/babyportal`（Kubernetes の `$(VAR)` 展開）
-- イメージ：ノード上のローカルレジストリに push し、マニフェストでは `registry.local/baby-portal:<tag>` を指定する。Mac でビルドするときは `--platform linux/amd64`（ノードのアーキテクチャに合わせる。`deploy.sh` の変数）
+- イメージ：GitHub Container Registry（`ghcr.io/mdan16/baby-portal:<git の短いハッシュ>`）。パッケージは**非公開**にする
+  - push：Mac から `podman login ghcr.io`（classic PAT、`write:packages`）してから `deploy.sh` が push する
+  - pull：クラスタは `imagePullSecrets: [ghcr-pull]`（`kubernetes.io/dockerconfigjson`。classic PAT、`read:packages` のみ）で取得する。push 用とは別のトークンにする
+  - Dockerfile に `org.opencontainers.image.source=https://github.com/mdan16/baby-portal` のラベルを付け、パッケージをリポジトリに結び付ける
+  - Mac でビルドするときは `--platform linux/amd64`（ノードのアーキテクチャに合わせる。`deploy.sh` の変数 `PLATFORM`）
+  - ノードは ghcr.io へ外向きに接続する（インフラの外向き通信。アプリの Pod の NetworkPolicy には関係しない）
 - migrate Job は名前が固定なので、`deploy.sh` が前の Job を消してから作り、`kubectl wait --for=condition=complete` で終わるのを待ってから poller を apply する。`ttlSecondsAfterFinished` も付ける
 - postgres：`POSTGRES_USER=app_owner`、`POSTGRES_DB=babyportal`。既存の PVC 名は overlay のパッチで指定する（base では `REPLACE_WITH_EXISTING_PVC`）
 - poller：`concurrencyPolicy: Forbid`、`startingDeadlineSeconds: 60`、`activeDeadlineSeconds: 90`、`backoffLimit: 0`（Job としてのリトライはしない。次の実行に任せる）

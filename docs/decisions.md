@@ -36,7 +36,7 @@
 
 ## 6. K8s：K8s
 
-- hostpath とローカルレジストリを使う前提にする
+- hostpathを使う前提にする（イメージのレジストリは GHCR。下の「実装中の決定」を参照）
 - PVC名・Namespace・StorageClass・回収ポリシーは実装前チェックリストで確認し、マニフェストでは kustomize の変数にする
 
 ## 7. 追加データ：当面なし
@@ -65,3 +65,11 @@
 - 開発機に pnpm と docker が無く、podman はある。依存を増やさないため、npm と、`postgres:18` をコンテナで起動するスクリプト（podman / docker 両対応）にした。compose.yaml は使わない
 - テストは PGlite などの代用品ではなく実物の PostgreSQL 18 に対して行う（ビュー・ウィンドウ関数・ロールの GRANT を本番と同じ条件で確かめるため）
 - SvelteKit の導入は M2 に回す。M1 は画面を持たないため
+
+## 2026-11-04 イメージのレジストリは GitHub Container Registry（GHCR）
+
+- ユーザーの指定。当初は ノード上のローカルレジストリ（HTTP・認証なし）を想定していた
+- 良い点：TLS と認証があり、LAN 内の他の機器から push・取得されない。ノードを作り直してもイメージが残る
+- 対応：パッケージは非公開にし、クラスタには `read:packages` だけの PAT を `ghcr-pull` Secret として渡す。push 用の PAT（`write:packages`）は Mac だけに置く
+- 外向き通信：ノードが ghcr.io からイメージを取得する。アプリの外向き通信（ぴよログ・Claude API・S3）とは別の、インフラの通信として扱う
+- 今はビルドと push を Mac から行う。GitHub Actions でのビルドは、必要になったら検討する
