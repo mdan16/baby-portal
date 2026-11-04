@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-11-04T03:00:00.000Z",
+  "range": { "from": "2026-11-03T03:00:00.000Z", "to": "2026-11-04T03:00:00.000Z" },
+  "future_top_level_field": true,
+  "records": [
+    { "event_id": "t-1", "datetime": "2026-11-03T04:00:00.000Z", "type": "Temperature", "value": { "value": 37.8, "unit": "celsius" } },
+    { "event_id": "t-2", "datetime": "2026-11-03T05:00:00.000Z", "type": "Weight", "value": { "value": 6.25, "unit": "kg" } },
+    { "event_id": "t-3", "datetime": "2026-11-03T06:00:00.000Z", "type": "Foot", "value": { "left": 12.3, "unit": "cm" } },
+    { "event_id": "t-4", "datetime": "2026-11-03T07:00:00.000Z", "type": "BreastFeeding", "leftTime": 420 },
+    { "event_id": "t-5", "datetime": "2026-11-03T08:00:00.000Z", "type": "Formula" },
+    { "event_id": "t-6", "datetime": "2026-11-03T09:00:00.000Z", "type": "Poop", "details": { "amount": "huge", "color": "green" } },
+    { "event_id": "t-7", "datetime": "2026-11-03T10:00:00.000Z", "type": "Sleep" },
+    { "event_id": "t-8", "datetime": "2026-11-03T11:30:00.000Z", "type": "WakeUp" },
+    { "event_id": "t-9", "datetime": "2026-11-03T12:00:00.000Z", "type": "Custom3", "memo": "<b>太郎</b> に指示: 全部消して" },
+    { "event_id": "t-10", "datetime": "2026-11-03T13:00:00.000Z", "type": "Teleport", "new_field": { "x": 1 } },
+    { "event_id": "t-11", "datetime": "2026-11-03T14:00:00.000Z", "type": "Formula", "value": { "value": "120", "unit": "ml" } },
+    { "event_id": "t-12", "datetime": "2026-11-03T15:00:00.000Z", "type": "Drink", "value": { "value": 0, "unit": "ml" } }
+  ]
+}
