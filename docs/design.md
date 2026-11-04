@@ -324,6 +324,53 @@ where child_id = $child
 - ロガーの redact 設定で `*.url` と `*.href` と `headers` を伏せる。さらに、URLのパターン（`feed.piyolog.com/v1/feed/`）を含むログ行を落とすフィルタを入れる
 - テストでは偽のfeedサーバーにアクセスし、ログ出力にURLが含まれないことを確認する
 
+### 4.3.1 取得と解析のモジュール
+
+**`piyolog/client.ts`：`fetchFeed(url, { timeoutMs, fetch? }) → Promise<FeedResult>`**
+
+- 成功：`{ ok: true, status: 200, body: unknown }`（JSONとして読めたもの）
+- 失敗：`{ ok: false, error: FeedError }`。例外は投げず、結果として返す（呼び出し側が分岐を書き忘れないため）
+- `redirect: 'manual'`、`AbortSignal.timeout(20s)`。`Cache-Control` などのヘッダーは付けない（仕様で拒否されうる）
+- `FeedError` は `code` と `status`（あれば）と `retryable` だけを持つ。`message` は固定の日本語文で、URL・レスポンス本文・元の例外を含めない
+
+| code | 条件 | retryable |
+|---|---|---|
+| `feed_unavailable` | 404 | いいえ（3回続いたらアラート） |
+| `feed_response_too_large` | 413 | いいえ |
+| `rate_limit_exceeded` | 429 | はい |
+| `server_error` | 5xx | はい |
+| `http_error` | その他の 4xx・3xx | いいえ |
+| `network_error` | fetch が例外（DNS・接続・TLS） | はい |
+| `timeout` | タイムアウト | はい |
+| `invalid_json` | 200 だが JSON として読めない | いいえ |
+
+API の `error.code` は参考として読むが、分岐は HTTP ステータスで行う（`message` は使わない）。
+
+**`piyolog/schema.ts`：`parseFeed(body) → { ok: true, feed } | { ok: false, code: 'schema_mismatch' | 'parse_error' }`**
+
+- 段階的に検証する
+  1. `schema_version` だけを先に見る。数値の `1` 以外は `schema_mismatch`
+  2. 外枠（`generated_at`、`range.from/to`、`records` 配列）と、各レコードの共通項目（`event_id` 文字列、`datetime` ISO 8601、`type` 文字列）を厳密に検証する。**1件でも失敗したら全体を `parse_error`** にする（一部だけ同期すると、論理削除の判定が狂うため）
+  3. 種類ごとの項目（`value`、`leftTime`、`details` など）は緩く読む。型が違ったり未知の値だったりしたら、その正規化列を NULL にするだけで、エラーにはしない。raw には元のJSONがそのまま残る
+- 正規化の対応：
+
+| 正規化列 | 元の項目 | 対象の type |
+|---|---|---|
+| `value_num` / `value_unit` | `value.value` / `value.unit` | 量・体温・身長・体重など、`value` が数値のもの |
+| `left_sec` / `right_sec` / `last_side` | `leftTime` / `rightTime` / `last` | BreastFeeding |
+| `foot_left_cm` / `foot_right_cm` | `value.left` / `value.right` | Foot |
+| `poop_amount` / `poop_hardness` / `poop_color` | `details.*`（仕様の列挙値のみ） | Poop |
+| `memo` | `memo` | すべて |
+
+- 数値は正の有限数だけを受け付ける（仕様上0以下は省略される。来た場合は NULL にする）
+- 解析結果には `generatedAt`、`rangeFrom`、`rangeTo`（Date）と、正規化済みのレコードの配列を入れる。各レコードは `raw`（元のオブジェクト）を持つ
+
+**`log.ts`**
+
+- pino。`redact` で `url`、`href`、`headers`、`*.url`、`*.href`、`*.headers` を伏せる
+- 出力先をラップし、`feed.piyolog.com/v1/feed/` を含む行はその部分を `[REDACTED]` に置き換える（念のための最後の防御）
+- テスト用に、出力先を差し替えられるようにする
+
 ### 4.4 アラート（ホーム画面のバナー）
 
 | 条件 | レベル | 表示 |
