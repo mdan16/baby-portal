@@ -193,6 +193,20 @@ from sw where type = 'WakeUp' and (prev_type is distinct from 'Sleep');
 - 集計に使うのは `status = 'closed'` だけ。`ongoing` はホーム画面で「睡眠中（◯分経過）」として表示する
 - 閾値（例：1区間が16時間を超えるもの）は異常としてフラグを付け、集計から外す
 
+**状態の決め方（実装）**
+
+| status | 条件 | start_at / end_at |
+|---|---|---|
+| `closed` | Sleep の次が WakeUp で、間隔が16時間以下 | 両方あり |
+| `too_long` | Sleep の次が WakeUp だが、16時間を超える（片方の記録漏れの可能性） | 両方あり |
+| `ongoing` | Sleep の後に何もなく、開始から16時間以内 | end_at は null |
+| `unpaired` | Sleep の次も Sleep、または後に何もないまま16時間を超えた | end_at は null |
+| `start_unknown` | WakeUp の前が Sleep ではない（範囲の境界・記録漏れ） | start_at は null |
+
+- 列：`child_id`、`sleep_event_id`（start_unknown のときは WakeUp の event_id）、`wake_event_id`、`start_at`、`end_at`、`duration_min`（closed / too_long のみ）、`status`
+- `ongoing` の判定に `now()` を使うので、通常のビューのままにする（マテビューにする場合は ongoing の判定をアプリ側に移す）
+- 同じ時刻の Sleep と WakeUp は `event_id` で並べる（仕様では順序が保証されないため、結果は「どちらか」になりうる）
+
 #### ビュー `piyolog.daily_summary`
 
 JST日付（`(occurred_at at time zone 'Asia/Tokyo')::date`）×子どもごとに次を出す。
@@ -209,6 +223,13 @@ JST日付（`(occurred_at at time zone 'Asia/Tokyo')::date`）×子どもごと�
 | `max_temperature` | Temperature の最大値 |
 
 データ量は年に数千行なので、通常のビューで始める。遅くなったらマテビューにして、poller の同期後に `refresh` する。
+
+**実装**
+
+- 行は「イベントか closed の睡眠がある (child_id, JST日付)」の組だけ。記録のない日は行がない（0 の行を作らない）
+- 合計は `sum(...) filter (where ...)`。対象が1件もないときの量は 0 ではなく NULL にする（「記録なし」と「0ml」を区別するため）。件数は 0 にする
+- 睡眠の分割：closed の各区間について、`generate_series` で区間が掛かる JST の日を列挙し、`least(end, 翌日0時) - greatest(start, 当日0時)` を分にして合計する
+- 列：`child_id`、`day`（date）、`feeding_count`、`breast_count`、`breast_sec`、`formula_ml`、`expressed_ml`、`pee_count`、`poop_count`、`sleep_min`、`max_temperature`
 
 ### 3.3 health スキーマ（夫婦で共有）
 
