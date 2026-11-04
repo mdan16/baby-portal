@@ -289,7 +289,7 @@ create table health.record_revisions (
 ```
 
 - **どの失敗でも `piyolog.events` には触れない**
-- バックオフ：`consecutive_failures = n` のとき `next_allowed_at = now + min(2^(n-1), 60)分 + 0〜30秒のジッタ`。成功したら0に戻す
+- バックオフ：`consecutive_failures = n` のとき `next_allowed_at = now + min(2^(n-1), 60)分 + 0〜30秒のジッタ`。成功したら0に戻す。429/5xx だけでなく、すべての失敗にかける（4.2.1）
 - 404 は作成直後に一時的に返ることがあるので、3回続いたらアラートを出す
 - 1回の実行の中ではリトライしない（次のCronJobの実行がリトライになる）。1分に1回までという制限を必ず守るため
 
@@ -316,6 +316,37 @@ where child_id = $child
 - 日時を範囲外に変えた編集は「削除」と区別できない（仕様どおり）。範囲外の新しい日時が別の取得で現れれば upsert で戻り、`occurred_at` も更新される
 - 削除前のキャッシュに古いレコードが残っていて一時的に戻ることがある。その場合も次の取得で再び論理削除される。件数は `n_restored` で追える
 - 件数（新規・変更・削除・復活）は `xmax = 0` の判定や CTE の returning で数える
+
+### 4.2.1 同期の実装（`piyolog/sync.ts`）
+
+**`syncFeed(sql, childId, feed, now) → SyncCounts`**（1トランザクション）
+
+- 同じレスポンスに同じ `event_id` が2回出てきたら、後のものを使う（`on conflict` で同じ行を2回更新するとエラーになるため）
+- upsert は PostgreSQL 18 の `RETURNING old.*, new.*` で件数を数える
+  - 新規：`old.event_id is null`
+  - 変更：既存の行で `old.raw is distinct from new.raw`
+  - 復活：`old.deleted_at is not null`
+- 論理削除は `returning` の行数を数える
+- 件数：`{ records, inserted, changed, deleted, restored }`
+
+**`pollChild(deps, child) → PollOutcome`**（1人分の1回の実行）
+
+```
+state = feed_state（無ければ作る）
+if state.next_allowed_at > now → { skipped: true }（feed_fetches には書かない）
+result = fetchFeed(url)
+ok なら parse = parseFeed(body)
+ok かつ generated_at < 前回同期した generated_at → 'stale_response'（同期しない）
+ok なら syncFeed、feed_state を成功状態に（failures=0、next_allowed_at=null、last_success_at=now、last_error_code=null）
+失敗なら feed_state を失敗状態に（failures+1、last_error_code、next_allowed_at=バックオフ）
+feed_fetches に1行（成功・失敗とも。skipped は書かない）
+```
+
+- 同期と feed_state・feed_fetches の更新は同じトランザクションにする（途中で落ちても「同期したのに記録がない」状態にならない）
+- 古いキャッシュへの対策：`generated_at` が前回同期したものより古いレスポンスは捨てる（`stale_response`）。失敗回数には数えず、`last_success_at` も更新しない
+- バックオフは**すべての失敗**に同じ式をかける：`min(2^(n-1), 60)分 + 0〜30秒のジッタ`（n は連続失敗回数）。失効したURLを2分ごとに叩き続けないため。URLを差し替えたら CLI でリセットする
+- `deps` には `sql`、`now()`、`fetch`、`random()`、`logger`、子どもごとのURLの取得関数を入れ、テストで差し替える
+- ログには `child`（slug）、`status`、`code`、件数、所要時間だけを出す
 
 ### 4.3 秘密URLの扱い
 

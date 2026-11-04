@@ -16,7 +16,7 @@
 | 1 | プロジェクトの雛形とローカル環境 | 完了 | `npm run check`、`npm test`（PG18 の一時DBで疎通確認） |
 | 2 | DBスキーマ・ロール・マイグレーション | 完了 | `test/migrate.test.ts`（ロールごとの権限、再実行、パスワード設定） |
 | 3 | フィードの取得と解析 | 完了 | `test/piyolog-parse.test.ts`、`test/piyolog-client.test.ts`（偽feedサーバーで各ステータス、URLが漏れないこと） |
-| 4 | フィード同期（upsert・論理削除・バックオフ） | 未着手 | |
+| 4 | フィード同期（upsert・論理削除・バックオフ） | 設計済 | design.md 4.2.1 |
 | 5 | 睡眠区間と日次集計のビュー | 未着手 | |
 | 6 | ポーラーのエントリポイントと CLI | 未着手 | |
 | 7 | K8s マニフェスト（postgres・migrate・poller） | 未着手 | |
