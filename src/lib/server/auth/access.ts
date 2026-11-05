@@ -1,6 +1,6 @@
 // どのパスにログインが必要か（docs/design.md 5.1.1）。hooks.server.ts から使う
 const PUBLIC_PREFIXES = ['/auth/', '/_app/', '/icons/'];
-const PUBLIC_PATHS = new Set(['/healthz', '/favicon.svg', '/favicon.png', '/manifest.webmanifest', '/robots.txt']);
+const PUBLIC_PATHS = new Set(['/healthz', '/favicon.svg', '/manifest.webmanifest', '/robots.txt', '/service-worker.js']);
 
 export type Access = 'allow' | 'login' | 'unauthorized';
 

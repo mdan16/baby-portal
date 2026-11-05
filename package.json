@@ -12,7 +12,7 @@
   },
   "scripts": {
     "dev": "vite dev",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.service-worker.json",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "migrate": "tsx src/migrate.ts",

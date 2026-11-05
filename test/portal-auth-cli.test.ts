@@ -13,7 +13,7 @@ describe('access', () => {
   });
 
   test('認証・死活監視・静的ファイルはログインなしで通す', () => {
-    for (const p of ['/healthz', '/auth/login', '/auth/invite/x', '/_app/immutable/x.js', '/manifest.webmanifest', '/icons/icon-192.png']) {
+    for (const p of ['/healthz', '/auth/login', '/auth/invite/x', '/_app/immutable/x.js', '/manifest.webmanifest', '/icons/icon-192.png', '/service-worker.js']) {
       expect(access(p, false)).toBe('allow');
     }
     expect(access('/authx', false)).toBe('login'); // 前方一致は / 区切りで
