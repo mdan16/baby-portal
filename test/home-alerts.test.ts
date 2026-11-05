@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { alertsFor, jstDate, sortAlerts, type FeedStatus } from '../src/lib/server/domain/read/alerts.ts';
+import { alertsFor, alertsForBackup, jstDate, sortAlerts, type FeedStatus } from '../src/lib/server/domain/read/alerts.ts';
 
 const child = { id: 1, displayName: 'はな' };
 const now = new Date('2026-11-05T03:00:00Z'); // JST 12:00
@@ -65,5 +65,17 @@ describe('alertsFor', () => {
     const a = alertsFor({ ...ok, lastSuccessAt: minutesAgo(40) }, child, now);
     const b = alertsFor(null, { id: 2, displayName: 'そら' }, now);
     expect(sortAlerts([...a, ...b]).map((x) => x.code)).toEqual(['feed_never', 'feed_stale_30m']);
+  });
+});
+
+describe('alertsForBackup', () => {
+  const hoursAgo = (h: number) => new Date(now.getTime() - h * 3600_000);
+  const codes = (s: Parameters<typeof alertsForBackup>[0]) => alertsForBackup(s, now).map((a) => [a.level, a.code, a.childId]);
+
+  test('一度も取れていない・失敗・36時間以上', () => {
+    expect(codes(null)).toEqual([['caution', 'backup_never', null]]);
+    expect(codes({ ok: false, at: hoursAgo(1) })).toEqual([['warn', 'backup_failed', null]]);
+    expect(codes({ ok: true, at: hoursAgo(35) })).toEqual([]);
+    expect(codes({ ok: true, at: hoursAgo(36) })).toEqual([['warn', 'backup_stale', null]]);
   });
 });

@@ -7,9 +7,13 @@ export type AlertCode =
   | 'feed_unavailable'
   | 'feed_format'
   | 'url_expiring'
-  | 'url_expired';
+  | 'url_expired'
+  | 'backup_never'
+  | 'backup_failed'
+  | 'backup_stale';
 
-export type Alert = { level: AlertLevel; code: AlertCode; childId: number; message: string; days?: number };
+// childId はバックアップのように子どもに結び付かないものでは null
+export type Alert = { level: AlertLevel; code: AlertCode; childId: number | null; message: string; days?: number };
 
 export type FeedStatus = {
   lastSuccessAt: Date | null;
@@ -23,6 +27,9 @@ const MIN = 60_000;
 const DAY = 86_400_000;
 const FORMAT_ERRORS = new Set(['schema_mismatch', 'parse_error', 'feed_response_too_large']);
 const EXPIRY_NOTICE_DAYS = 10;
+const BACKUP_STALE_HOURS = 36;
+
+export type BackupStatus = { ok: boolean; at: Date };
 
 // JST の日付（YYYY-MM-DD）
 export function jstDate(at: Date): string {
@@ -62,6 +69,16 @@ export function alertsFor(feed: FeedStatus | null, child: { id: number; displayN
     }
   }
   return alerts;
+}
+
+export function alertsForBackup(status: BackupStatus | null, now: Date): Alert[] {
+  if (!status) return [{ level: 'caution', code: 'backup_never', childId: null, message: 'バックアップがまだ一度も取れていません' }];
+  if (!status.ok) return [{ level: 'warn', code: 'backup_failed', childId: null, message: 'バックアップに失敗しています' }];
+  const hours = Math.floor((now.getTime() - status.at.getTime()) / (60 * MIN));
+  if (hours >= BACKUP_STALE_HOURS) {
+    return [{ level: 'warn', code: 'backup_stale', childId: null, message: `バックアップが${hours}時間取れていません` }];
+  }
+  return [];
 }
 
 export function sortAlerts(alerts: Alert[]): Alert[] {

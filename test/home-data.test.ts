@@ -7,6 +7,7 @@ beforeAll(async () => {
   db = await createTempDb();
   await db.sql`insert into piyolog.children (slug, display_name, birth_date) values ('first', 'はな', '2026-09-01')`;
   await db.sql`insert into piyolog.feed_state (child_id, url_issued_at, last_success_at) values (1, '2026-11-05', now())`;
+  await db.sql`insert into app.system_status (key, ok, message, at) values ('backup', true, 'abc123', now())`;
 });
 afterAll(async () => {
   await db.drop();
@@ -101,6 +102,17 @@ describe('getHome', () => {
     );
     const c = (await getHome(db.sql, now)).children[0]!;
     expect(c.today).toMatchObject({ feedingCount: 2, breastCount: 1, breastSec: 60, formulaMl: 100, expressedMl: null, peeCount: 1 });
+  });
+
+  test('バックアップの状態もアラートにする', async () => {
+    await db.sql`update app.system_status set ok = false where key = 'backup'`;
+    try {
+      expect((await getHome(db.sql, now)).alerts).toEqual([
+        { level: 'warn', code: 'backup_failed', childId: null, message: 'バックアップに失敗しています' },
+      ]);
+    } finally {
+      await db.sql`update app.system_status set ok = true where key = 'backup'`;
+    }
   });
 
   test('アラートは子どもごとに出し、警告を先に並べる', async () => {

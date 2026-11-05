@@ -53,8 +53,8 @@
 
 | # | 単位 | 状態 | メモ |
 |---|---|---|---|
-| 1 | バックアップ（system_status、イメージ、CronJob、ホームのアラート、リストアの確認スクリプト） | 設計済 | design.md 8.1・8.3 |
-| 2 | 本番での確認（S3 に上がる、別環境に戻せる） | 未着手 | AWS の準備が必要（ユーザー作業） |
+| 1 | バックアップ（system_status、イメージ、CronJob、ホームのアラート、リストアの確認スクリプト） | 完了 | `drizzle/0005`・`0006`、`docker/backup/`、`deploy/k8s/base/backup.yaml`、`scripts/restore-test.sh`。テスト：`app-schema`（backup だけが system_status を書ける）、`home-alerts`・`home-data`（バックアップのアラート）、`npm test` 90件。ローカルで E2E：一時DBに backup ロールで接続 → ローカルの restic リポジトリへ（日曜・1日の prune と check も）→ system_status が ok、パスワード違いで `failed at restic_init` → `restore-test.sh` で件数が一致し、コンテナが残らない。kubeconform 10リソース |
+| 2 | 本番での確認（S3 に上がる、別環境に戻せる） | 未着手 | 手順は [runbooks/backup-setup.md](runbooks/backup-setup.md)（AWS の準備はユーザー作業） |
 
 ## M3・M4・M6
 

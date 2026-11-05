@@ -1,6 +1,6 @@
 // ホーム画面のデータ（docs/design.md 5.2.1）。チャットの「今日のまとめ」からも使う
 import type postgres from 'postgres';
-import { alertsFor, jstDate, sortAlerts, type Alert, type FeedStatus } from './alerts.ts';
+import { alertsFor, alertsForBackup, jstDate, sortAlerts, type Alert, type FeedStatus } from './alerts.ts';
 
 type Sql = postgres.Sql | postgres.TransactionSql;
 
@@ -52,6 +52,8 @@ export async function getHome(sql: Sql, now: Date): Promise<HomeData> {
     result.push(home);
     alerts.push(...alertsFor(home.feed, child, now));
   }
+  const [backup] = await sql<{ ok: boolean; at: Date }[]>`select ok, at from app.system_status where key = 'backup'`;
+  alerts.push(...alertsForBackup(backup ?? null, now));
   return { children: result, alerts: sortAlerts(alerts) };
 }
 

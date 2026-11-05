@@ -10,3 +10,6 @@ images:
   - name: baby-portal
     newName: ghcr.io/mdan16/baby-portal
     newTag: latest # deploy.sh が git の短いハッシュに差し替える
+  - name: baby-portal-backup
+    newName: ghcr.io/mdan16/baby-portal-backup
+    newTag: latest

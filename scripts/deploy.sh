@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# イメージをビルドして GHCR に push し、migrate → 残りの順に apply する（docs/design.md 7.7）
+# イメージ（アプリとバックアップ）をビルドして GHCR に push し、migrate → 残りの順に apply する（docs/design.md 7.7 / 8.1）
 #   事前に：echo "$GHCR_PUSH_TOKEN" | podman login ghcr.io -u mdan16 --password-stdin
 #   PLATFORM=linux/amd64 scripts/deploy.sh
 set -euo pipefail
 
 image=${IMAGE:-ghcr.io/mdan16/baby-portal}
+backup_image=${BACKUP_IMAGE:-ghcr.io/mdan16/baby-portal-backup}
 ns=${NAMESPACE:-baby-portal}
 overlay=${OVERLAY:-deploy/k8s/overlays/home}
 platform=${PLATFORM:-linux/amd64}
@@ -27,12 +28,14 @@ fi
 
 "$runtime" build --platform "$platform" -f deploy/Dockerfile -t "${image}:${tag}" .
 "$runtime" push "${image}:${tag}"
+"$runtime" build --platform "$platform" -f docker/backup/Dockerfile -t "${backup_image}:${tag}" .
+"$runtime" push "${backup_image}:${tag}"
 
 rendered=$(mktemp)
 trap 'rm -f "$rendered"' EXIT
 kubectl kustomize "$overlay" \
-  | sed "s#${image}:latest#${image}:${tag}#" >"$rendered"
-if ! grep -q "${image}:${tag}" "$rendered"; then
+  | sed -e "s#${image}:latest#${image}:${tag}#" -e "s#${backup_image}:latest#${backup_image}:${tag}#" >"$rendered"
+if ! grep -q "${image}:${tag}" "$rendered" || ! grep -q "${backup_image}:${tag}" "$rendered"; then
   echo "マニフェストのイメージを ${tag} に差し替えられませんでした" >&2
   exit 1
 fi

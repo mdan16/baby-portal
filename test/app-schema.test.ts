@@ -75,6 +75,16 @@ describe('portal の権限', () => {
     expect(await allowed('poller', 'select * from app.sessions')).toBe(false);
   });
 
+  test('system_status は backup だけが書き、portal は読むだけ', async () => {
+    const upsert = `insert into app.system_status (key, ok, at) values ('backup', true, now())
+      on conflict (key) do update set ok = excluded.ok, at = excluded.at`;
+    expect(await allowed('backup', upsert)).toBe(true);
+    expect(await allowed('portal', upsert)).toBe(false);
+    expect(await allowed('portal', 'select * from app.system_status')).toBe(true);
+    expect(await allowed('backup', `insert into app.sessions (id, user_id, expires_at) values ('s3', 1, now())`)).toBe(false);
+    expect(await allowed('backup', 'delete from app.system_status')).toBe(false);
+  });
+
   test('backup は app を読める', async () => {
     expect(await allowed('backup', 'select * from app.passkeys')).toBe(true);
   });

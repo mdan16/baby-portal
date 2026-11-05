@@ -69,3 +69,11 @@ export const authChallenges = app.table('auth_challenges', {
   createdAt: tstz('created_at').notNull().defaultNow(),
   expiresAt: tstz('expires_at').notNull(),
 });
+
+// 定期処理の結果（docs/design.md 8.1）。いまは backup だけ
+export const systemStatus = app.table('system_status', {
+  key: text('key').primaryKey(),
+  ok: boolean('ok').notNull(),
+  message: text('message'),
+  at: tstz('at').notNull(),
+});
