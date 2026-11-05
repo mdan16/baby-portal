@@ -1,4 +1,5 @@
-# 自宅クラスタ（ノード）用
+# overlay の雛形。自宅クラスタ用は gitignore した overlays/home にコピーして値を書く
+#   cp -R deploy/k8s/overlays/example deploy/k8s/overlays/home
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: baby-portal

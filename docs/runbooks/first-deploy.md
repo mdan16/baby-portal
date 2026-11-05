@@ -3,7 +3,8 @@
 M1（ポーラー＋PostgreSQL）を自宅の K8s に初めてデプロイする手順。`<...>` は自分の値に置き換える。
 
 - 「ノード」と書いたコマンドは K8s のマシンで実行する。それ以外は Mac のリポジトリ直下で実行する
-- Namespace は `baby-portal`。PostgreSQL のデータは NAS の ボリューム に置く（PVC `postgres-data`、StorageClass `REPLACE_WITH_STORAGE_CLASS`。design.md 7.1）
+- Namespace は `baby-portal`。PostgreSQL のデータは PVC `postgres-data`（回収ポリシーが Retain の StorageClass。design.md 7.1）
+- 自宅の基盤に固有のコマンドと値は `docs/local/`（gitignore）に書く。この手順書には一般的なことだけを書く
 
 ## 1. Mac に道具を入れる
 
@@ -13,32 +14,34 @@ brew install kubectl sops age
 
 ## 2. ノード側の準備
 
-```sh
-# ノード
-kubectl get nodes
-（クラスタ DNS を有効にする）                       # NetworkPolicy が k8s-app=kube-dns を前提にしている
-kubectl get pods -n kube-system | grep <CNI>   # CNI（NetworkPolicy が効く CNI）が動いていること
-（ノードの自動更新を日曜 03:00-05:00 に限る）       # OS の自動更新を深夜に限る
-（kubeconfig を書き出す）> ~/kubeconfig-home                  # Mac に持っていく
-```
+ノードで次を確かめる（具体的なコマンドは使っている K8s による。`docs/local/` に控える）。
+
+- クラスタ DNS が有効（NetworkPolicy が `k8s-app=kube-dns` のラベルを前提にしている）
+- CNI が NetworkPolicy に対応していて、`kube-system` の Pod がすべて Running
+- ノードと K8s の自動更新が深夜（日曜 03:00-05:00）に限られている
+- kubeconfig を書き出して Mac に持っていく
 
 ```sh
 # Mac
 scp <ノード>:~/kubeconfig-home ~/.kube/config        # 既に ~/.kube/config がある場合は統合する
-kubectl get nodes -o wide                                # 接続できること
+kubectl get nodes -o wide                            # 接続できること
 kubectl get nodes -o jsonpath='{.items[*].status.nodeInfo.architecture}'; echo   # amd64 / arm64
 ```
 
-## 3. ストレージを確認する
+## 3. overlay を作り、ストレージを確認する
 
-PVC は手順 6 の `deploy.sh` が作る（`deploy/k8s/overlays/home/postgres-pvc.yaml`、10Gi）。ここでは作れる状態かを確かめる。
+自宅クラスタ用の overlay は gitignore されている。雛形からコピーする。
 
 ```sh
-kubectl get storageclass REPLACE_WITH_STORAGE_CLASS -o yaml   # reclaimPolicy: Retain、parameters の fsType（ext4 / btrfs）を確認
-kubectl -n CSI ドライバ get pods                          # すべて Running
+cp -R deploy/k8s/overlays/example deploy/k8s/overlays/home
+kubectl get storageclass                    # RECLAIMPOLICY が Retain のものを選ぶ
+SC=<StorageClass 名>
+kubectl get storageclass $SC -o yaml        # parameters の fsType なども確認する
+sed -i '' "s/REPLACE_WITH_STORAGE_CLASS/$SC/" deploy/k8s/overlays/home/postgres-pvc.yaml
+kubectl kustomize deploy/k8s/overlays/home | grep storageClassName
 ```
 
-NAS の管理画面（管理画面）で、ボリューム を作るボリュームに 10GB 以上の空きがあることを確認する。
+PVC は手順 6 の `deploy.sh` が作る（10Gi）。ストレージ側に 10GB 以上の空きがあり、CSI ドライバの Pod が Running であることを確認する。
 
 ## 4. GHCR のトークンを作る
 
@@ -97,8 +100,8 @@ sops -d secrets.enc.yaml | kubectl apply -f -
 sops -d ghcr-pull.enc.yaml | kubectl apply -f -
 grep -L 'sops:' *.enc.yaml    # 何も出なければ、すべて暗号化されている
 cd ../..
-git add deploy/secrets deploy/k8s/overlays/home
-git commit -m "deploy: 自宅クラスタの設定と暗号化したSecretを追加"
+git add deploy/secrets       # overlays/home は gitignore なのでコミットされない
+git commit -m "deploy: 暗号化したSecretを追加"
 ```
 
 ## 6. デプロイする
@@ -109,7 +112,7 @@ PLATFORM=linux/<手順2のアーキテクチャ> scripts/deploy.sh
 
 ビルド → GHCR へ push → PVC・postgres → migrate Job（完了を待つ）→ poller の順に進む。最後に `deployed <tag>` と出れば成功。
 
-PVC と PV を確認して、PV 名を控える（NAS の 管理画面 に、この名前を含む ボリューム ができている）。
+PVC と PV を確認して、PV 名を `docs/local/` に控える。
 
 ```sh
 kubectl -n baby-portal get pvc postgres-data       # STATUS が Bound
@@ -137,11 +140,11 @@ scripts/kcli.sh feed status      # last_success_at が更新され、last_error_
 
 | 症状 | 確認すること |
 |---|---|
-| PVC が `Pending` | `kubectl -n baby-portal describe pvc postgres-data`、CSI コントローラ のログ、NAS の空き容量 |
-| postgres が `ContainerCreating` のまま | `kubectl -n baby-portal describe pod postgres-0`（ネットワーク の接続エラー）、CSI ノード のログ |
-| すべての Pod が起動しない（`containerd-shim-runc-v1` が無い） | `ランタイムの設定ファイル` の `io.containerd.runc.v1` を `runc.v2` にして K8s を再起動（design.md 7.6） |
+| PVC が `Pending` | `kubectl -n baby-portal describe pvc postgres-data`、CSI ドライバのコントローラのログ、ストレージの空き容量 |
+| postgres が `ContainerCreating` のまま | `kubectl -n baby-portal describe pod postgres-0`（ボリュームの接続エラー）、CSI ドライバのノード側のログ |
+| すべての Pod が起動しない（`containerd-shim-runc-v1` が無い） | コンテナランタイムの設定に残った `io.containerd.runc.v1` を `runc.v2` にして K8s を再起動（design.md 7.6、手順は `docs/local/`） |
 | `ImagePullBackOff` | `ghcr-pull` の Secret とトークンのスコープ（`read:packages`）、イメージのタグ |
 | migrate がつながらない | `kubectl -n baby-portal logs job/migrate`、postgres が Ready か、NetworkPolicy のラベル |
 | poller が `missing_url` | `piyolog-feeds` のキー名が `PIYOLOG_FEED_URL_FIRST` か |
-| poller が `network_error` | DNS（`（クラスタ DNS を有効にする）`）と、443 番への外向き通信 |
+| poller が `network_error` | クラスタ DNS と、443 番への外向き通信 |
 | `feed_unavailable` | URLの誤り。フィードを作った直後なら数分待つ |

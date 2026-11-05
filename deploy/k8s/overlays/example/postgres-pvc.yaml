@@ -1,0 +1,16 @@
+# PostgreSQL のデータ（docs/design.md 7.1）
+# 回収ポリシーが Retain の StorageClass を指定する（PVC を消しても PV と実体が残る）
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-data
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/part-of: baby-portal
+spec:
+  storageClassName: REPLACE_WITH_STORAGE_CLASS # kubectl get storageclass で RECLAIMPOLICY が Retain のもの
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi

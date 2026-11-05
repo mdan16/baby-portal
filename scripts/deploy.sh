@@ -6,9 +6,19 @@ set -euo pipefail
 
 image=${IMAGE:-ghcr.io/mdan16/baby-portal}
 ns=${NAMESPACE:-baby-portal}
+overlay=${OVERLAY:-deploy/k8s/overlays/home}
 platform=${PLATFORM:-linux/amd64}
 runtime=${CONTAINER:-$(command -v podman >/dev/null && echo podman || echo docker)}
 cd "$(dirname "$0")/.."
+
+if [ ! -d "$overlay" ]; then
+  echo "${overlay} がありません。deploy/k8s/overlays/example をコピーして値を書いてください" >&2
+  exit 1
+fi
+if grep -rq 'REPLACE_WITH_' "$overlay"; then
+  echo "${overlay} に REPLACE_WITH_ が残っています" >&2
+  exit 1
+fi
 
 tag=$(git rev-parse --short HEAD)
 if [ -n "$(git status --porcelain)" ]; then
@@ -20,7 +30,7 @@ fi
 
 rendered=$(mktemp)
 trap 'rm -f "$rendered"' EXIT
-kubectl kustomize deploy/k8s/overlays/home \
+kubectl kustomize "$overlay" \
   | sed "s#${image}:latest#${image}:${tag}#" >"$rendered"
 if ! grep -q "${image}:${tag}" "$rendered"; then
   echo "マニフェストのイメージを ${tag} に差し替えられませんでした" >&2
