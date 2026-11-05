@@ -756,12 +756,26 @@ Claude → propose_*（tool_use）
 - Tailscale ACL：家族のユーザー（またはタグ）からだけ `tag:k8s` の portal の443番に届くようにする
 - 家族の端末は Tailscale を常時ON（On Demand）にする
 
+#### 7.3.1 portal のマニフェスト（M2）
+
+- `deploy/k8s/base/portal.yaml`：
+  - Deployment `portal`（replicas 1）：`node build`、`PORT=3000`。`DATABASE_URL=postgres://portal:$(PORTAL_PASSWORD)@postgres:5432/babyportal`。`PORTAL_ORIGIN` は ConfigMap `portal` から
+  - `HOST_HEADER=x-forwarded-host`、`PROTOCOL_HEADER=x-forwarded-proto`：adapter-node はこれでリクエストの origin を決め、SvelteKit の CSRF の検査はそれとブラウザの `Origin` を比べる。Tailscale のプロキシが TLS を終端して HTTP で転送しても、`https://portal.<tailnet>.ts.net` として扱われる。ヘッダーが無ければ Host ヘッダーと `https` になる。portal に届くのは Tailscale のプロキシからだけ（NetworkPolicy）なので、このヘッダーを信用してよい
+  - liveness / readiness は `GET /healthz`。requests 100m/256Mi、limits 1Gi。`runAsNonRoot`（1000）、`readOnlyRootFilesystem`
+  - Service `portal`（ClusterIP、80 → 3000）
+  - Ingress `portal`：`ingressClassName: tailscale`、`defaultBackend` は Service `portal`、`tls.hosts: [portal]`
+- ConfigMap `portal`（`PORTAL_ORIGIN`）は overlay に置く。tailnet 名を含むので、`overlays/example` は `REPLACE_WITH_PORTAL_ORIGIN`、実際の値は gitignore した `overlays/home` にだけ書く
+- NetworkPolicy `portal`：ingress は Namespace `tailscale`（Operator とプロキシの Namespace）の Pod から 3000 番だけ。egress は DNS と postgres だけ（Claude API への 443 は M3 で足す）
+- `deploy.sh`：最後に `kubectl rollout status deployment/portal` を待つ
+- `scripts/kcli.sh`：ConfigMap `portal` の `PORTAL_ORIGIN` を CLI に渡す（`invite` が URL を表示するため）
+- Operator の導入と ACL は [runbooks/tailscale.md](runbooks/tailscale.md)。Operator は Helm で入れ、このリポジトリのマニフェストには含めない
+
 ### 7.4 NetworkPolicy（CNI）
 
 | 対象 | ingress | egress |
 |---|---|---|
 | postgres | portal / poller / backup / migrate の 5432 から | なし |
-| portal | Tailscale Operator のプロキシから | DNS、postgres、0.0.0.0/0:443 |
+| portal | Tailscale Operator のプロキシ（Namespace `tailscale`）から | DNS、postgres（M3 で 0.0.0.0/0:443 を足す） |
 | poller | なし | DNS、postgres、0.0.0.0/0:443 |
 | backup | なし | DNS、postgres、0.0.0.0/0:443 |
 
