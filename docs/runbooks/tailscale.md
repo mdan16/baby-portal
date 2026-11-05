@@ -58,7 +58,7 @@ sed -i '' 's/REPLACE_WITH_TAILNET/<tailnet 名の xxxx の部分>/' deploy/k8s/o
 grep PORTAL_ORIGIN deploy/k8s/overlays/home/portal-config.yaml   # https://portal.xxxx.ts.net
 PLATFORM=linux/amd64 scripts/deploy.sh
 kubectl -n baby-portal get ingress portal        # ADDRESS に portal.xxxx.ts.net が出る（数分かかる）
-kubectl get pods -A -l tailscale.com/parent-resource=portal   # プロキシの Pod。Namespace が tailscale であること
+kubectl get pods -A | grep -i portal         # portal 用のプロキシの Pod（名前に portal を含む）が tailscale の Namespace にあること
 ```
 
 プロキシの Pod が `tailscale` 以外の Namespace にいたら、`deploy/k8s/base/networkpolicy.yaml` の portal の ingress をその Namespace に合わせる。
