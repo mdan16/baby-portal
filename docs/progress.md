@@ -44,7 +44,7 @@
 | 2 | app スキーマ（users・passkeys・sessions・invites・auth_challenges） | 完了 | `drizzle/0003`（テーブル）・`0004`（権限）。`test/app-schema.test.ts`（portal はユーザーと招待を作れない、パスキーは決まった列だけ更新できる、セッションとチャレンジは削除できる、招待を消すとチャレンジも消える）。`npm test` 73件、`npm run check` |
 | 4a | ホーム用のクエリ | 完了 | `domain/read/home.ts`・`alerts.ts`。`test/home-alerts.test.ts`（4.4 の各条件の境界：29/30分、6時間、3回連続、失効の10日前・当日、JST の日付）、`test/home-data.test.ts`（削除済み・未来の記録を使わない、memo を返さない、睡眠帯の切り詰めと睡眠中、今日の集計、子どもごとのアラート）。`npm test` 87件 |
 | 3 | パスキー認証 | 完了 | `src/lib/server/auth/`、`src/routes/auth/`、`hooks.server.ts`、CLI `user add` / `invite`。テスト：`test/auth.test.ts`（ソフトウェア認証器で登録・ログインをライブラリの検証まで通す。招待の1回限り・期限・無効ユーザー、別オリジン、チャレンジの期限と使い回し、カウンタの巻き戻し、UV なし、無効化したパスキー、セッションの延長と期限、ログアウト）、`test/portal-auth-cli.test.ts`、`test/portal-healthz.test.ts`。わざと UV の検証を外すとテストが落ちることを確認。`npm test` 115件。`node build` に対して E2E（未ログインは 303 / API は 401、招待 → 登録 → ログイン状態、招待の再利用は 400、ログアウト → ログイン、別オリジンは 400、他サイトからのフォーム POST は 403、ログにトークンが出ない）。見つけた不具合：drizzle を通した sql では Date を渡す生の SQL が失敗する（portal は postgres() を直接使うようにし、`test/db.test.ts` に根拠のテストを追加） |
-| 4b | ホーム画面 | 設計済 | design.md 5.2.2 |
+| 4b | ホーム画面 | 完了 | `src/routes/+page.*`、`src/lib/components/home/`、`src/lib/format.ts`、`src/lib/wake-lock.svelte.ts`。`test/format.test.ts`（経過時間・JST・月齢・ml）。`node build` にパスキーでログインして、実データ（睡眠中・失効前・バックアップ未実施）でホームが描画されることを確認。見た目は単位7で実機で確認する |
 | 5 | PWA | 未着手 | |
 | 6 | K8s（portal・Tailscale Ingress・NetworkPolicy） | 未着手 | tailnet 名と Operator の準備が必要（ユーザー作業） |
 | 7 | 実機での確認 | 未着手 | |
