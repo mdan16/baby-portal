@@ -88,3 +88,9 @@
 - ユーザーの指定。リポジトリを公開したときに、自宅のサーバー構成が分かってしまうため
 - 対象と置き場所は `CLAUDE.md` の「自宅の基盤の情報はコミットしない」。K8s の実際の値は gitignore した `deploy/k8s/overlays/home/`、メモは `docs/local/` に置く
 - push 前だった `m1` の履歴も書き換えて、これまでのコミットから固有名詞を消した
+
+## 2026-11-05 SvelteKit 3 を使い、TypeScript を 6 に、Node を 22.17 以上にする
+
+- M2 の時点の最新は SvelteKit 3.1（2026-10 リリース）。設計時に想定していた 2 系から、設定の置き場所（`svelte.config.js` → `vite.config.ts`）と `$lib`（→ `#lib`）が変わっている。新しく始めるので 3 系にする
+- SvelteKit 3 と svelte-check は TypeScript 6 を前提にしている（peerDependencies が `^6`）。TypeScript 7 は Go に移植された版で、svelte-check が使う JS の API が無いため、6 に下げる。M1 のコードは 7 固有の機能を使っていない
+- SvelteKit 3 は Node 22.17 以上が必要。開発機の Node（22.14）を nodenv で 22.23.2 に上げ、`.node-version` で固定する。イメージの `node:22-slim` は 22.23 なので変えない

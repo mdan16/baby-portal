@@ -36,6 +36,19 @@
 
 最初の数回は授乳の小数秒で poller が落ちた（単位10で修正）。フィードは24時間分あるので、欠けた記録はない。
 
-## M2〜M6
+## M2 ホーム画面＋パスキー＋Tailscale
 
-未着手。
+| # | 単位 | 状態 | メモ |
+|---|---|---|---|
+| 1 | SvelteKit の導入 | 設計済 | design.md 2・2.1、decisions.md 2026-11-05（Kit 3、TypeScript 6、Node 22.17+） |
+| 2 | app スキーマ（users・passkeys・sessions・invites） | 未着手 | |
+| 4a | ホーム用のクエリ | 未着手 | |
+| 3 | パスキー認証 | 未着手 | |
+| 4b | ホーム画面 | 未着手 | |
+| 5 | PWA | 未着手 | |
+| 6 | K8s（portal・Tailscale Ingress・NetworkPolicy） | 未着手 | tailnet 名と Operator の準備が必要（ユーザー作業） |
+| 7 | 実機での確認 | 未着手 | |
+
+## M3〜M6
+
+未着手。M5（バックアップ）は M2 と並行して進める。

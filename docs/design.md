@@ -44,10 +44,14 @@ src/
     chat/             loop.ts / router.ts（モデル振り分け）/ prompt.ts / tools.ts / sse.ts
     auth/             webauthn.ts / session.ts / invite.ts
     log.ts            pino（redact設定済み）
-  routes/             +page / timeline / health / chat / settings / auth / api/*
+  routes/             +page / timeline / health / chat / settings / auth / api/* / healthz
+  app.html, app.d.ts  SvelteKit のページの雛形と型
   poller/main.ts
   cli/main.ts         invite / child add / feed rotated / restore-check
   migrate.ts
+static/               アイコン・manifest などの静的ファイル
+vite.config.ts        SvelteKit（adapter-node）の設定。Kit 3 は svelte.config.js を使わない
+vitest.config.ts      テストの設定（SvelteKit のプラグインは入れない）
 drizzle/              マイグレーションSQL（テーブル・ロール・GRANT・ビュー）
 deploy/k8s/           kustomize（base + overlays/home）
 deploy/secrets/       SOPS(age) で暗号化した Secret
@@ -59,14 +63,23 @@ test/helpers/         テストごとの一時DB作成、偽feedサーバー
 
 ### 2.1 ビルドと開発環境
 
-- Node 22、npm（単一パッケージ）。TypeScript は `strict`、ESM
+- Node 22（**22.17 以上**。SvelteKit 3 の要件）、npm（単一パッケージ）。開発機は `.node-version`（nodenv）で 22.23.2 に固定し、`engines` と `.npmrc` の `engine-strict=true` で古い Node を拒む
+- TypeScript は **6**（`strict`、ESM）。SvelteKit 3 と svelte-check が TypeScript 6 を前提にしているため、7 から下げる（[decisions.md](decisions.md) 2026-11-05）
 - 主な依存：`drizzle-orm` + `postgres`（postgres.js）、`drizzle-kit`、`zod`（v4）、`pino`。テストは `vitest`
-- SvelteKit は M2 で導入する。M1 はサーバー側のコード（`src/lib/server/`、`src/poller/`、`src/cli/`、`src/migrate.ts`）だけを置く。`$lib` などのエイリアスは使わず相対パスで import する（SvelteKit 以外のエントリからも同じコードを使うため）
-- 本番用のビルド：SvelteKit は `build/`（adapter-node）、poller / migrate / cli は esbuild で `dist/*.js` に1ファイルずつまとめる
+- 画面：SvelteKit 3（`@sveltejs/kit`、`svelte` 5、`@sveltejs/adapter-node`、`vite` 8）。runes モードを強制する
+  - 設定は `vite.config.ts` の `sveltekit({ adapter: adapter() })` に書く
+  - `tsconfig.json` は `$app/tsconfig` を継承する（`moduleResolution: bundler`）。`noUncheckedIndexedAccess` など、M1 で付けていた厳しい設定は残す
+  - 型チェック：`npm run check` ＝ `svelte-kit sync && svelte-check`（`.svelte` と `.ts` の両方を見る。`tsc --noEmit` の代わり）
+  - SvelteKit の依存は `devDependencies` に置く（adapter-node が `build/` にまとめる）。`dependencies` にあるもの（postgres.js など）は外部のままで、イメージの `npm ci --omit=dev` で入る
+- import：`src/lib/server/`、`src/poller/`、`src/cli/`、`src/migrate.ts` は相対パス（`.ts` 付き）のまま（esbuild のエントリからも同じコードを使うため）。`src/routes/` と画面の部品は `#lib/...`（`package.json` の `imports`。Kit 3 の `$lib` の代わり）を使ってよい
+- 本番用のビルド：`npm run build` が、SvelteKit を `build/`（adapter-node）に、poller / migrate / cli を esbuild で `dist/*.js` に出す。portal は `node build` で起動し、`PORT`（既定 3000）と `HOST` で待ち受け先を決める
+- `/healthz`：`ok` を返すだけのエンドポイント（DB には触れない）。K8s の liveness / readiness に使い、認証の対象から外す
+- テスト：vitest は `vitest.config.ts`（SvelteKit のプラグインなし）で、サーバー側のコードと `+server.ts` のハンドラを直接呼んで確かめる。画面の部品のテストは、必要になったら追加する
+- 開発中の画面は `npm run dev`（vite。`DATABASE_URL` はローカルの DB）
 - 開発中の実行は `tsx`（例：`npx tsx src/poller/main.ts`）
 - ローカルの DB：`scripts/dev-db.sh` が `postgres:18` を `localhost:55432` で起動する。コンテナランタイムは `CONTAINER` 環境変数で選び、既定は podman、無ければ docker
 - テストは実物の PostgreSQL に対して行う。`TEST_DATABASE_URL`（スーパーユーザー）に接続し、テストファイルごとに一時DBを作ってマイグレーションを流し、終わったら消す。DB が無いときはテストを失敗させる（黙ってスキップしない）
-- npm scripts：`check`（tsc --noEmit）、`test`、`db:generate`（drizzle-kit）、`migrate`、`poller`、`cli`、`build`
+- npm scripts：`dev`、`check`（svelte-check）、`test`、`db:generate`（drizzle-kit）、`migrate`、`poller`、`cli`、`build`（SvelteKit と esbuild の両方）
 
 ## 3. データベース
 
