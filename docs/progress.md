@@ -24,16 +24,17 @@
 | 9 | 自宅の基盤の情報をリポジトリから外す（overlay の雛形化、`docs/local/`） | 完了 | overlay を `overlays/example`（雛形）にし、`overlays/home` と `docs/local/` を gitignore。`deploy.sh` は overlay が無い・`REPLACE_WITH_` が残っていると止まる。履歴を書き換え、全コミットの中身とメッセージに固有名詞が無いことを `git grep` で確認 |
 | 10 | 授乳の秒数が小数で来る問題（実データでポーラーが落ちた） | 完了 | `leftTime` / `rightTime` を四捨五入して整数秒にする。`test/piyolog-parse.test.ts`・`test/piyolog-sync.test.ts` に小数秒のケースを追加（修正前は本番と同じ `invalid input syntax for type integer` で失敗することを確認）、`npm test`・`npm run check` |
 
-### M1 の残り：自宅クラスタへのデプロイ（ユーザー作業が必要）
+### 自宅クラスタへのデプロイ：完了（2026-11-05）
 
-ローカルでは完了条件（定期取得・upsert、エラー時に壊さない、睡眠区間と日次集計）を確認済み。手順は [runbooks/first-deploy.md](runbooks/first-deploy.md)。
+手順は [runbooks/first-deploy.md](runbooks/first-deploy.md)。
 
-- [ ] 1〜2. Mac の道具、ノードの準備（DNS・NetworkPolicy が効く CNI・自動更新の時間帯・kubeconfig）。2026-11-05 にコンテナランタイムの設定を直して全 Pod が Running に戻った
-- [x] 3. 既存 PVC の確認 → 無かった。PVC は `deploy.sh` が作る（単位8）。overlay を作り、StorageClass とストレージの空きを確認する
-- [ ] 4. GHCR の PAT（push 用 `write:packages`、pull 用 `read:packages`）
-- [ ] 5. age の鍵と、暗号化した Secret（`secrets.enc.yaml`、`ghcr-pull.enc.yaml`）
-- [ ] 6. `scripts/deploy.sh`
-- [ ] 7. 子どもの登録、`feed status` で取得を確認
+- [x] 1〜2. Mac の道具、ノードの準備（コンテナランタイムの設定を直して全 Pod が Running に戻った）
+- [x] 3. overlay の作成と StorageClass の確認。PVC `postgres-data` は Bound（10Gi）
+- [x] 4〜5. GHCR の PAT、age の鍵と暗号化した Secret（`secrets.enc.yaml`、`ghcr-pull.enc.yaml`。すべて `sops:` 付きで、値は `ENC[...]`）
+- [x] 6. `scripts/deploy.sh`（イメージ `cd2e71b`）
+- [x] 7. 子どもを登録。`feed status`：`last_success_at` 2026-11-05T09:22Z、`last_error_code` なし、36件。`daily_summary` に 11/4・11/5 が出る
+
+最初の数回は授乳の小数秒で poller が落ちた（単位10で修正）。フィードは24時間分あるので、欠けた記録はない。
 
 ## M2〜M6
 
