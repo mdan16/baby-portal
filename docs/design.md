@@ -638,6 +638,14 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 - iPad の横向きなど幅が広いときは、子どものカードを2列にする
 - ヘッダー：表示名とログアウト（`POST /auth/logout` のフォーム）
 
+### 5.2.3 PWA（M2）
+
+- `static/manifest.webmanifest`：`name: 子育てポータル`、`short_name: 子育て`、`display: standalone`、`start_url: /`、`lang: ja`、`theme_color` / `background_color` は画面の色に合わせる
+- アイコン：`static/icons/icon.svg`（元の絵）から `icon-192.png`・`icon-512.png`・`icon-maskable-512.png`（余白を取ったもの）・`apple-touch-icon.png`（180）を作ってコミットする。作り直しは `scripts/icons.sh`（Chrome のヘッドレスで SVG を PNG にする）
+- `app.html`：`<link rel="manifest">`、`apple-touch-icon`、`theme-color`、`apple-mobile-web-app-capable` / `-title` / `-status-bar-style`。iPhone のホーム画面に追加すると全画面で開く
+- Service Worker（`src/service-worker.ts`）：ビルドの成果物（`/_app/immutable/*`）と `static/` のファイルだけを、版ごとのキャッシュに入れる。HTML・`/api/*`・`/auth/*` などはキャッシュせず、そのままネットワークに流す（健康データを端末に残さない）。新しい版が入ったら古いキャッシュを消す
+- オフラインのときは何も出さない（ブラウザの標準のエラー）。tailnet の外では使えないことが分かれば十分
+
 ### 5.3 ログ
 
 - pino の JSON ログ。出すのはリクエストのメソッド・パス（クエリなし）・ステータス・時間・user_id だけ
