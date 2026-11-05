@@ -435,6 +435,7 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 | `memo` | `memo` | すべて |
 
 - 数値は正の有限数だけを受け付ける（仕様上0以下は省略される。来た場合は NULL にする）
+- `leftTime` / `rightTime` は実データでは小数の秒数で来る（例：`345.61…`）。`left_sec` / `right_sec` は int なので、四捨五入して整数秒にする。秒未満の精度は使わず、元の値は raw に残る
 - 解析結果には `generatedAt`、`rangeFrom`、`rangeTo`（Date）と、正規化済みのレコードの配列を入れる。各レコードは `raw`（元のオブジェクト）を持つ
 
 **`log.ts`**
