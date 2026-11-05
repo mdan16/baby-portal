@@ -23,8 +23,9 @@
       <span class="label">前回の{FEEDING_LABEL[home.lastFeeding.type]}</span>
       <strong>{elapsed(home.lastFeeding.at, clock)}</strong>
       <span class="muted">
-        {jstDateTime(home.lastFeeding.at, clock)}
-        {#if home.lastFeeding.ml !== null}・{ml(home.lastFeeding.ml)}{/if}
+        {[jstDateTime(home.lastFeeding.at, clock), home.lastFeeding.ml === null ? null : ml(home.lastFeeding.ml)]
+          .filter(Boolean)
+          .join('・')}
       </span>
     {:else}
       <span class="label">授乳・ミルクの記録はまだありません</span>

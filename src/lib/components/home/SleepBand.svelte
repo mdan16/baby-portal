@@ -33,7 +33,8 @@
   </svg>
   <div class="labels" aria-hidden="true">
     {#each ticks as t (t.x)}
-      <span style="left: {(t.x / W) * 100}%">{t.label}</span>
+      <!-- 端に近い目盛りの文字は「今」や枠と重なるので出さない -->
+      {#if t.x > W * 0.04 && t.x < W * 0.92}<span style="left: {(t.x / W) * 100}%">{t.label}</span>{/if}
     {/each}
     <span class="now">今</span>
   </div>
