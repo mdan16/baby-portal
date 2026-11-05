@@ -45,4 +45,5 @@ kubectl apply -f "$rendered" -l 'app.kubernetes.io/name!=poller'
 kubectl -n "$ns" rollout status statefulset/postgres --timeout=180s
 kubectl -n "$ns" wait --for=condition=complete job/migrate --timeout=180s
 kubectl apply -f "$rendered"
+kubectl -n "$ns" rollout status deployment/portal --timeout=180s
 echo "deployed ${tag}"

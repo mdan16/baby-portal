@@ -18,6 +18,8 @@ console.log(JSON.stringify({
       env: [
         { name: "OWNER_PASSWORD", valueFrom: { secretKeyRef: { name: "postgres-owner", key: "password" } } },
         { name: "DATABASE_URL", value: "postgres://app_owner:$(OWNER_PASSWORD)@postgres:5432/babyportal" },
+        // invite が招待の URL を表示するため（ConfigMap が無ければパスだけを表示する）
+        { name: "PORTAL_ORIGIN", valueFrom: { configMapKeyRef: { name: "portal", key: "PORTAL_ORIGIN", optional: true } } },
       ],
       securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } },
     }],

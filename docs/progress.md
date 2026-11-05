@@ -46,8 +46,8 @@
 | 3 | パスキー認証 | 完了 | `src/lib/server/auth/`、`src/routes/auth/`、`hooks.server.ts`、CLI `user add` / `invite`。テスト：`test/auth.test.ts`（ソフトウェア認証器で登録・ログインをライブラリの検証まで通す。招待の1回限り・期限・無効ユーザー、別オリジン、チャレンジの期限と使い回し、カウンタの巻き戻し、UV なし、無効化したパスキー、セッションの延長と期限、ログアウト）、`test/portal-auth-cli.test.ts`、`test/portal-healthz.test.ts`。わざと UV の検証を外すとテストが落ちることを確認。`npm test` 115件。`node build` に対して E2E（未ログインは 303 / API は 401、招待 → 登録 → ログイン状態、招待の再利用は 400、ログアウト → ログイン、別オリジンは 400、他サイトからのフォーム POST は 403、ログにトークンが出ない）。見つけた不具合：drizzle を通した sql では Date を渡す生の SQL が失敗する（portal は postgres() を直接使うようにし、`test/db.test.ts` に根拠のテストを追加） |
 | 4b | ホーム画面 | 完了 | `src/routes/+page.*`、`src/lib/components/home/`、`src/lib/format.ts`、`src/lib/wake-lock.svelte.ts`。`test/format.test.ts`（経過時間・JST・月齢・ml）。`node build` にパスキーでログインして、実データ（睡眠中・失効前・バックアップ未実施）でホームが描画されることを確認。見た目は単位7で実機で確認する |
 | 5 | PWA | 完了 | `static/manifest.webmanifest`、`static/icons/`（`scripts/icons.sh` で SVG から作成）、`app.html` のメタ、`src/service-worker.ts`（静的ファイルだけ。型は `tsconfig.service-worker.json` で別に検査）。`node build` で manifest・アイコン・SW が未ログインでも取得でき、正しい Content-Type で返ることを確認。ヘッドレスの Chrome でホームを幅 600 / 1180 で撮って確認（目盛りの重なりを直した）。ホーム画面への追加は単位7で実機で確認する |
-| 6 | K8s（portal・Tailscale Ingress・NetworkPolicy） | 設計済 | design.md 7.3.1 |
-| 7 | 実機での確認 | 未着手 | |
+| 6 | K8s（portal・Tailscale Ingress・NetworkPolicy） | 完了 | `deploy/k8s/base/portal.yaml`、NetworkPolicy `portal`、overlay の ConfigMap `portal`（tailnet 名は overlays/home にだけ）、`deploy.sh` の rollout 待ち、`kcli.sh` に `PORTAL_ORIGIN`。kubeconform 15リソース。イメージを読み取り専用・portal ロールで動かし、プロキシと同じヘッダー（`X-Forwarded-Host` / `-Proto`、Host は Service 名）で同じ origin は 200、別 origin と http の origin は 403 を確認。`overlays/home` に `REPLACE_WITH_` が残っていると `deploy.sh` が止まることを確認。手順は [runbooks/tailscale.md](runbooks/tailscale.md) |
+| 7 | 実機での確認 | 未着手 | ユーザー作業：[runbooks/tailscale.md](runbooks/tailscale.md) の 1〜6 |
 
 ## M5 バックアップ＋リストア確認（M2 と並行）
 

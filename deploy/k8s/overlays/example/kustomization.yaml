@@ -6,6 +6,7 @@ namespace: baby-portal
 resources:
   - ../../base
   - postgres-pvc.yaml
+  - portal-config.yaml
 images:
   - name: baby-portal
     newName: ghcr.io/mdan16/baby-portal
