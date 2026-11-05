@@ -545,6 +545,33 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 - `hooks.server.ts` で、`/auth/*` と静的ファイル以外はすべてログインを必須にする。CSRF は SvelteKit の origin チェックに加え、書き込み系の API は `POST` のみにする
 - 新規登録の画面はない
 
+#### 5.1.1 認証の実装（M2）
+
+- 依存：`@simplewebauthn/server` 14（`dependencies`）、`@simplewebauthn/browser` 14（`devDependencies`。画面のバンドルに入る）
+- 設定（`src/env.ts` の `defineEnvVars`。Kit 3 の方式で、`$app/env/private` から読む）：
+  - `DATABASE_URL`（portal ロール）
+  - `PORTAL_ORIGIN`（例 `https://portal.<tailnet>.ts.net`。開発中は `http://localhost:5173`）。RP ID はこのホスト名にする
+- モジュール（`src/lib/server/auth/`。SvelteKit に依存しない関数にして、実物の DB でテストする）：
+  - `tokens.ts`：`randomToken()`（32バイト、base64url）、`sha256hex()`
+  - `session.ts`：`createSession` / `validateSession` / `deleteSession`。有効期限は90日。最後の延長から1時間以上たったアクセスで `last_seen_at` と `expires_at` を延ばす（毎回は書かない）。期限切れのセッションとチャレンジは、ログインのたびに消す
+  - `invite.ts`：`createInvite(sql, userName, now)` → トークン（24時間有効）。DB にはハッシュだけを保存する。`app_owner` で動く CLI から使う
+  - `webauthn.ts`：
+    - `startRegistration(inviteToken)`：招待が未使用・期限内で、ユーザーが無効でないこと。`residentKey: 'required'`、`userVerification: 'required'`、`attestationType: 'none'`。同じユーザーのパスキーは `excludeCredentials` に入れる
+    - `finishRegistration(challengeId, response)`：チャレンジ（5分、1回限り）を消してから検証する。1トランザクションで、招待を `used_at is null` の条件付きで使用済みにし（同時に2回使われても1回だけ成功する）、パスキーを保存し、セッションを作る
+    - `startLogin()`：`allowCredentials` なし（discoverable credential）、`userVerification: 'required'`
+    - `finishLogin(challengeId, response)`：チャレンジを消してから、`response.id` のパスキー（無効化されていない、ユーザーも無効でない）で検証する。カウンタが戻っていたら失敗にする（ライブラリが判定する）。成功したら `counter`・`last_used_at` を更新してセッションを作る
+  - 失敗の理由は `AuthError(code)` で返す（`invite_invalid`、`challenge_invalid`、`verification_failed`、`unknown_credential` など）。画面には「やり直してください」程度の文言だけを出し、ログには code だけを出す（トークン・チャレンジ・credential ID は出さない）
+- Cookie：
+  - `sid`：セッションのトークン。httpOnly、Secure、SameSite=Lax、Path=/、90日
+  - `wa_chal`：チャレンジの ID。httpOnly、Secure、SameSite=Strict、Path=/auth、5分
+- ルート：
+  - `GET /auth/login`（ログイン画面）、`POST /auth/login/options`、`POST /auth/login/verify`
+  - `GET /auth/invite/[token]`（「◯◯さんのパスキーを登録」画面）、`POST /auth/invite/[token]/options`、`POST /auth/register/verify`
+  - `POST /auth/logout`
+- `hooks.server.ts`：`/healthz`、`/auth/*`、静的ファイル（`/_app/*`、`/favicon.*`、manifest、アイコン）以外は、セッションが無ければ画面は `303 /auth/login`、`/api/*` は 401。有効なら `locals.user = { id, displayName }`
+- CLI：`user add --name <name> --display-name <表示名>`、`invite --user <name>`（`PORTAL_ORIGIN` があれば招待 URL を、無ければパスを表示する）
+- テスト：テスト用のソフトウェア認証器（P-256 の鍵で attestation `none` の登録と、署名付きの認証応答を作る）で、ライブラリの検証まで通す
+
 ### 5.2 画面
 
 | パス | 内容 |
