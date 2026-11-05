@@ -92,7 +92,7 @@ test/helpers/         テストごとの一時DB作成、偽feedサーバー
 | `portal` | portal | `piyolog.*` は SELECT のみ。`health.*`・`app.*` は SELECT/INSERT/UPDATE。`health.record_revisions` は **SELECT/INSERT のみ** |
 | `backup` | pg_dump | 全スキーマ SELECT（`pg_read_all_data`）、`app.system_status` に INSERT/UPDATE |
 
-- 物理DELETEは誰にも付与しない（論理削除のみ）。例外は `app.sessions` と `app.invites`（期限切れの掃除）
+- 物理DELETEは誰にも付与しない（論理削除のみ）。例外は `app.sessions`・`app.invites`・`app.auth_challenges`（ログアウトと期限切れの掃除）
 - スキーマは `piyolog` / `health` / `app` の3つ。GRANT はスキーマ単位で書ける
 - ロールのパスワードは Secret から渡す。ロールの作成はマイグレーション（`app_owner` が `CREATEROLE` を持つ）
 - 公式イメージでは `POSTGRES_USER`（＝`app_owner`）はスーパーユーザーになる。自宅用なのでそのまま使い、アプリの常駐プロセス（portal / poller）には `app_owner` の接続情報を渡さない
@@ -303,6 +303,72 @@ create table health.record_revisions (
 | `api_usage` | `id`、`at`、`user_id`、`conversation_id`、`model`、`input_tokens`、`output_tokens`、`cache_read_tokens`、`cache_write_tokens`、`cost_usd numeric` |
 | `settings` | `key text primary key`、`value jsonb`、`updated_by`、`updated_at`（`share_memo_with_ai` など） |
 | `system_status` | `key text primary key`（backup / poller:<child>）、`ok boolean`、`message text`、`at timestamptz` |
+
+#### 認証のテーブル（M2）
+
+M2 で作るのは `users`・`passkeys`・`sessions`・`invites`・`auth_challenges`。ほかは使うマイルストーンで追加する。
+
+```sql
+create table app.users (
+  id           smallserial primary key,
+  name         text not null unique,          -- CLI で指定する短い名前（例：papa）。画面には出さない
+  display_name text not null,
+  created_at   timestamptz not null default now(),
+  disabled_at  timestamptz                    -- 無効にしたユーザーはログインできない
+);
+create table app.passkeys (
+  id            text primary key,             -- credential ID（base64url）
+  user_id       smallint not null references app.users,
+  public_key    bytea not null,
+  counter       bigint not null default 0,
+  transports    text[] not null default '{}',
+  device_type   text not null,                -- singleDevice | multiDevice
+  backed_up     boolean not null,
+  device_label  text,                         -- 登録時の User-Agent から作る（例：iPhone / Safari）
+  created_at    timestamptz not null default now(),
+  last_used_at  timestamptz,
+  revoked_at    timestamptz                   -- 削除はせず無効にする
+);
+create index on app.passkeys (user_id);
+create table app.sessions (
+  id           text primary key,              -- Cookie の値（ランダム32バイト）の SHA-256（hex）。値そのものは保存しない
+  user_id      smallint not null references app.users,
+  created_at   timestamptz not null default now(),
+  expires_at   timestamptz not null,
+  last_seen_at timestamptz not null default now(),
+  user_agent   text
+);
+create index on app.sessions (expires_at);
+create table app.invites (
+  token_hash   text primary key,              -- 招待トークンの SHA-256（hex）
+  user_id      smallint not null references app.users,
+  created_at   timestamptz not null default now(),
+  expires_at   timestamptz not null,
+  used_at      timestamptz
+);
+-- WebAuthn のチャレンジ。オプションを返してから検証するまでの間だけ持つ
+create table app.auth_challenges (
+  id                text primary key,         -- Cookie の値の SHA-256（hex）
+  purpose           text not null,            -- register | login
+  challenge         text not null,            -- base64url
+  invite_token_hash text references app.invites,  -- register のとき
+  created_at        timestamptz not null default now(),
+  expires_at        timestamptz not null      -- 5分
+);
+```
+
+権限（`app` スキーマは既定で portal に SELECT / INSERT / UPDATE が付く。そこから絞る）：
+
+| テーブル | portal |
+|---|---|
+| `users` | SELECT のみ（ユーザーは CLI だけが作る） |
+| `invites` | SELECT、UPDATE（`used_at` だけ）、DELETE。**INSERT なし**（招待は CLI だけが発行する） |
+| `passkeys` | SELECT、INSERT、UPDATE（`counter`・`last_used_at`・`device_label`・`revoked_at` だけ） |
+| `sessions`・`auth_challenges` | SELECT、INSERT、UPDATE、DELETE |
+
+- portal が乗っ取られても、新しいユーザーや招待を作れないようにする（パスキーの登録には CLI で発行した招待が必要）
+- backup は `pg_read_all_data` で読めるので追加の権限はいらない
+- Drizzle のスキーマは `src/lib/server/db/schema/app.ts`。権限は手書きのマイグレーション
 
 ## 4. ポーラー
 
