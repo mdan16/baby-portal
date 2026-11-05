@@ -34,9 +34,10 @@
 - 自宅と別の場所に置ける。バージョニングとIAMの権限で、キーが漏れても過去の版を消されないようにする
 - 外向き通信の許可先に S3 が増える。非機能要件を更新した
 
-## 6. K8s：K8s
+## 6. K8s：自宅の単一ノードの K8s
 
-- ~~hostpathを使う前提にする~~ → NAS の ネットワーク（下の「実装中の決定」2026-11-05）。イメージのレジストリは GHCR（同 2026-11-04）
+- 使うディストリビューションは公開しない（下の「実装中の決定」2026-11-05 の「自宅の基盤の情報」）。マニフェストは標準の Kubernetes の機能だけで書く
+- ストレージは Retain の StorageClass で作る PVC（同 2026-11-05）。イメージのレジストリは GHCR（同 2026-11-04）
 - StorageClass はクラスタごとの値なので、PVC は kustomize の overlay に置く
 
 ## 7. 追加データ：当面なし
@@ -74,10 +75,16 @@
 - 外向き通信：ノードが ghcr.io からイメージを取得する。アプリの外向き通信（ぴよログ・Claude API・S3）とは別の、インフラの通信として扱う
 - 今はビルドと push を Mac から行う。GitHub Actions でのビルドは、必要になったら検討する
 
-## 2026-11-05 PVC は既存のものが無かったため、NAS（Retain）で新しく作る
+## 2026-11-05 PVC は既存のものが無かったため、Retain の StorageClass で新しく作る
 
-- 決定事項は「既存のPVCを PostgreSQL の StatefulSet で使う」。クラスタ（ノード）を確認すると PV・PVC が1つも無かった。hostpathも無効で、StorageClass は CSI ドライバ の2つだけだった
-- ユーザーの判断で、`REPLACE_WITH_STORAGE_CLASS`（回収ポリシー Retain）で PVC `postgres-data` を新しく作り、それを StatefulSet で使う。「StatefulSet ＋ 単独の PVC」という形は決定事項のまま
-- 選ばなかった案：hostpath（NAS に依存しないが、ノード のディスクが壊れるとバックアップからの復元になる）、`Delete の StorageClass`（回収ポリシー Delete で、PVC を消すとデータも消える）
-- 影響：NAS が止まると DB も止まる。ノード と NAS の間は ネットワーク（LAN 内）。バックアップ（restic → S3）は変わらず必須
-- 同じ確認の中で、K8s 1.35（containerd 2.1）に上げたあと全 Pod が起動しない障害があった。原因は古い containerd 設定に残っていた `io.containerd.runc.v1`。`runc.v2` に直して復旧した（design.md 7.6）
+- 決定事項は「既存のPVCを PostgreSQL の StatefulSet で使う」。クラスタを確認すると PV・PVC が1つも無かった
+- ユーザーの判断で、回収ポリシーが Retain の StorageClass で PVC `postgres-data` を新しく作り、それを StatefulSet で使う。「StatefulSet ＋ 単独の PVC」という形は決定事項のまま
+- 選ばなかった案：ノードのローカルディスク（ノードのディスクが壊れるとバックアップからの復元になる）、回収ポリシーが Delete の StorageClass（PVC を消すとデータも消える）
+- バックアップ（restic → S3）は変わらず必須
+- 同じ確認の中で、K8s を上げたあと全 Pod が起動しない障害があった。原因はコンテナランタイムの古い設定に残っていた `io.containerd.runc.v1`（containerd 2 で削除された）。`runc.v2` に直して復旧した（design.md 7.6）
+
+## 2026-11-05 自宅の基盤の情報はコミットしない
+
+- ユーザーの指定。リポジトリを公開したときに、自宅のサーバー構成が分かってしまうため
+- 対象と置き場所は `CLAUDE.md` の「自宅の基盤の情報はコミットしない」。K8s の実際の値は gitignore した `deploy/k8s/overlays/home/`、メモは `docs/local/` に置く
+- push 前だった `m1` の履歴も書き換えて、これまでのコミットから固有名詞を消した

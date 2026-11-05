@@ -5,6 +5,15 @@
 - 要件：`docs/requirements.md`、設計：`docs/design.md`、決定記録：`docs/decisions.md`、運用手順：`docs/runbooks/`
 - 叩きの「決定事項」は変えない。設計を変えるときは `docs/decisions.md` に理由を書く
 
+## 自宅の基盤の情報はコミットしない
+
+リポジトリは公開する前提で書く。自宅の基盤を特定できる情報は、コミット（ファイルの中身・コミットメッセージ）に入れない。
+
+- 対象：K8s のディストリビューション、NAS・ルーターなどの製品名、CNI・LB・CSI ドライバの名前、ホスト名、IP アドレス、StorageClass 名、tailnet 名、ノードのパス
+- アプリの技術（PostgreSQL、SvelteKit、Tailscale、AWS S3、ぴよログなど）は書いてよい
+- 実際の値は gitignore した場所に置く：K8s の値は `deploy/k8s/overlays/home/`（雛形は `overlays/example/`）、メモは `docs/local/`
+- コミットの前に確認する：`git diff --cached | grep -i -E '<自宅の固有名詞>'`
+
 ## コミットの単位：設計 → 実装
 
 作業は小さな単位（例：M1 の「DBスキーマ」「フィードの解析」）に分け、単位ごとに次の順でコミットする。

@@ -20,14 +20,15 @@
 | 5 | 睡眠区間と日次集計のビュー | 完了 | `test/piyolog-views.test.ts`（全 status、JST 日付、日またぎの分割、未入力は null） |
 | 6 | ポーラーのエントリポイントと CLI | 完了 | `test/poller-cli.test.ts`（実プロセスで cli→poller、終了コード、ログにURLなし）、`npm run build`。`scripts/kcli.sh` は単位7で作る |
 | 7 | K8s マニフェスト（postgres・migrate・poller） | 完了 | イメージは GHCR（`ghcr.io/mdan16/baby-portal`、pull は `ghcr-pull`）。 kustomize の出力を kubeconform で検証（7リソース）。イメージをビルドし、コンテナから migrate → cli → poller（poller ロール）→ ビューまでをローカルDBで確認 |
-| 8 | PVC を NAS で新規作成（既存PVCが無かったため） | 完了 | overlay に `postgres-pvc.yaml`（`REPLACE_WITH_STORAGE_CLASS`、10Gi）。kustomize の出力を kubeconform で検証（8リソース）。runbook の手順3・6を更新。実際に Bound するかはデプロイ時に確認 |
+| 8 | PVC を Retain の StorageClass で新規作成（既存PVCが無かったため） | 完了 | overlay に `postgres-pvc.yaml`（10Gi）。kustomize の出力を kubeconform で検証（8リソース）。runbook の手順3・6を更新。実際に Bound するかはデプロイ時に確認 |
+| 9 | 自宅の基盤の情報をリポジトリから外す（overlay の雛形化、`docs/local/`） | 設計済 | CLAUDE.md、design.md 7.6・7.7、decisions.md 2026-11-05。履歴は書き換え済み |
 
 ### M1 の残り：自宅クラスタへのデプロイ（ユーザー作業が必要）
 
 ローカルでは完了条件（定期取得・upsert、エラー時に壊さない、睡眠区間と日次集計）を確認済み。手順は [runbooks/first-deploy.md](runbooks/first-deploy.md)。
 
-- [ ] 1〜2. Mac の道具、ノードの準備（dns・CNI・OS の更新時間帯・kubeconfig）。2026-11-05 に containerd の設定を直して全 Pod が Running に戻った
-- [x] 3. 既存 PVC の確認 → 無かった。PVC は `deploy.sh` が作る（単位8）。StorageClass と NAS の空きだけ確認する
+- [ ] 1〜2. Mac の道具、ノードの準備（DNS・NetworkPolicy が効く CNI・自動更新の時間帯・kubeconfig）。2026-11-05 にコンテナランタイムの設定を直して全 Pod が Running に戻った
+- [x] 3. 既存 PVC の確認 → 無かった。PVC は `deploy.sh` が作る（単位8）。overlay を作り、StorageClass とストレージの空きを確認する
 - [ ] 4. GHCR の PAT（push 用 `write:packages`、pull 用 `read:packages`）
 - [ ] 5. age の鍵と、暗号化した Secret（`secrets.enc.yaml`、`ghcr-pull.enc.yaml`）
 - [ ] 6. `scripts/deploy.sh`

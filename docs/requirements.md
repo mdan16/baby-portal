@@ -49,7 +49,7 @@
 - チャット画面は既存製品ではなく、ポータルとして自作する
 - DBは PostgreSQL を自宅K8s内に置く
 - 既存のPVCを PostgreSQL の StatefulSet で使う
-  - 確認したところ既存の PVC は無かった。ユーザーの判断で、NAS（Retain）の StorageClass で PVC を新しく作り、StatefulSet で使う（[decisions.md](decisions.md) 2026-11-05）
+  - 確認したところ既存の PVC は無かった。ユーザーの判断で、回収ポリシーが Retain の StorageClass で PVC を新しく作り、StatefulSet で使う（[decisions.md](decisions.md) 2026-11-05）
 - AIは Claude API（Anthropic）を使う
 - データの保存場所はDBに一本化する（Markdown/Obsidianへの複製はしない）
 
@@ -64,7 +64,7 @@
 | 3 | 認証 | パスキー（WebAuthn）。招待リンクからのみ登録 |
 | 4 | フィード | 無料プラン（`24h`、90日で失効、1アカウント1フィード） |
 | 5 | バックアップ先 | AWS S3（restic で暗号化） |
-| 6 | K8s | K8s |
+| 6 | K8s | 自宅の単一ノードの K8s（ディストリビューションは公開しない） |
 | 7 | 追加データ | 当面なし（ファイル保存なし） |
 | 8 | モデル | 日常 Haiku 5.5 / 相談 Sonnet 5.5、サーバー側で自動選択 |
 | 9 | MCP | M6（任意）で後回し |
@@ -101,8 +101,8 @@ M1は早く始めるほど履歴が残るため最優先。**M5はM4（健康記
 
 ## 7. 実装前チェックリスト（ユーザー作業）
 
-- [x] 既存PVCの確認 → 無かった。`REPLACE_WITH_STORAGE_CLASS`（Retain）で新しく作る
-- [ ] NAS の空き容量（10Gi 以上）、可能ならボリューム暗号化
+- [x] 既存PVCの確認 → 無かった。Retain の StorageClass で新しく作る
+- [ ] ストレージの空き容量（10Gi 以上）、可能なら暗号化
 - [ ] ノードのマシン（常時起動・SSD、可能ならLUKS）
 - [ ] tailnet名（パスキーのRP IDになる）、Tailscale Operator の導入、ACL、妻の端末のtailnet参加
 - [ ] 子どもの人数（無料プランは1アカウント1フィード）、フィードURL、発行日

@@ -8,7 +8,7 @@
 [ぴよログ feed] ←GET(2分毎)─ poller（CronJob）
                                  │ poller ロール
                                  ▼
-                           PostgreSQL 18（StatefulSet + PVC：NAS）
+                           PostgreSQL 18（StatefulSet + PVC）
                                  ▲ portal ロール          ▲ backup ロール
               ┌──── portal（SvelteKit / Deployment）───┐   backup（CronJob）─→ AWS S3（restic）
               │ 画面：ホーム/タイムライン/健康記録/チャット/設定 │
@@ -565,17 +565,17 @@ Claude → propose_*（tool_use）
 
 - StatefulSet（replicas 1）、`postgres:18`。PVC `postgres-data` を `volumes[].persistentVolumeClaim.claimName` で指定し、`/var/lib/postgresql` にマウントする
 - PVC：クラスタに既存の PVC が無かったため新しく作る（[decisions.md](decisions.md) 2026-11-05）
-  - StorageClass `REPLACE_WITH_STORAGE_CLASS`（`<CSI ドライバ>`、回収ポリシー **Retain**、`allowVolumeExpansion: true`）。NAS 上の ボリューム になる
+  - StorageClass は**回収ポリシーが Retain** のものを使う（PVC を誤って消しても、PV と実体が残る）。Delete のものは使わない。`allowVolumeExpansion: true` だと容量を後から増やせる
   - `ReadWriteOnce`、10Gi（足りなくなったら PVC の `storage` を増やす）
   - `volumeClaimTemplates` ではなく、単独の PVC として overlay に置く（StorageClass はクラスタごとの値のため。StatefulSet を作り直しても PVC はそのまま残る）
-  - `Delete の StorageClass`（回収ポリシー Delete）は使わない。PVC を誤って消すと ボリューム も消えるため
-  - PVC を消しても PV と ボリューム は残る。戻すときは PV の `claimRef` を外して、同じ名前の PVC から結び直す
+  - PVC を消しても PV は残る。戻すときは PV の `claimRef` を外して、同じ名前の PVC から結び直す
+  - StorageClass 名などの実際の値は、gitignore した overlay にだけ書く（7.7）
 - `runAsUser` と `fsGroup` は指定しない（公式イメージが root で起動して所有者を設定する）。postgres:18 はマウント先の下に `18/docker` を作るので、ext4 の `lost+found` があっても initdb は失敗しない
-- NAS が止まると DB も止まる（ポーラーは失敗し続け、24時間を超えるとその間の記録が欠ける）。NAS の停止は、ポーラーの停止と同じくホーム画面のバナーで気づく。NAS のスナップショットは使ってよいが、バックアップは 8 章（restic → S3）を正とする
+- ストレージがノードの外にある場合、それが止まると DB も止まる（ポーラーは失敗し続け、24時間を超えるとその間の記録が欠ける）。ポーラーの停止と同じくホーム画面のバナーで気づく。ストレージ側のスナップショットは使ってよいが、バックアップは 8 章（restic → S3）を正とする
 - 初回だけ `POSTGRES_USER=app_owner`、`POSTGRES_PASSWORD`（Secret）、`POSTGRES_DB=babyportal`
 - requests 100m/256Mi、limits 1Gi。liveness/readiness は `pg_isready`
 - Service は ClusterIP のみ（`postgres:5432`）
-- 作ったあとに確認する：PVC が `Bound`、PV の回収ポリシーが `Retain`。PV 名（NAS 上の ボリューム 名に対応する）を runbook に記録する
+- 作ったあとに確認する：PVC が `Bound`、PV の回収ポリシーが `Retain`。PV 名を `docs/local/` に記録する
 
 ### 7.2 アプリ
 
@@ -619,10 +619,10 @@ Claude → propose_*（tool_use）
 
 ### 7.6 ノード
 
-- OS の自動更新は深夜の時間帯に限る：`（ノードの自動更新を日曜 03:00-05:00 に限る）`。K8s のチャンネルは固定する
-- DB のデータは NAS の ボリューム にある（7.1）。ノードは ネットワーク で NAS に接続する（CSI ドライバ が管理する）
-- containerd の設定（`<ランタイムの設定ディレクトリ>/ランタイムの設定ファイル`）は OS の更新で書き換わらない。K8s を上げたら、標準のテンプレート（`<標準の設定ディレクトリ>/`）と差分を見る（2026-11 に `io.containerd.runc.v1` が残っていて、containerd 2 で全 Pod が起動しなくなった）
-- ノードのディスクは LUKS を推奨する。NAS の ボリューム は、NAS 側のボリューム暗号化を推奨する
+- ノードと K8s の自動更新は深夜の時間帯（日曜 03:00-05:00）に限る。K8s のマイナーバージョンは固定し、上げるときは1つずつ上げる
+- K8s を上げたら、コンテナランタイムの設定ファイルが古いまま残っていないか、標準の設定と比べる（更新で書き換わらないことがある。containerd 2 では `io.containerd.runc.v1` が使えない）
+- ノードのディスクは LUKS を推奨する。ストレージがノードの外にある場合は、そちらも暗号化を推奨する
+- 自宅のノード・ストレージの具体的な構成と手順は `docs/local/`（gitignore）に書く
 
 ### 7.7 マニフェストの構成（M1 時点）
 
@@ -635,7 +635,8 @@ deploy/
       migrate.yaml        Job
       poller.yaml         CronJob
       networkpolicy.yaml  postgres / poller / migrate / cli
-    overlays/home/        namespace、イメージのタグ、postgres-pvc.yaml（StorageClass を指定した PVC）
+    overlays/example/     overlay の雛形（コミットする）。namespace、イメージ、postgres-pvc.yaml
+    overlays/home/        自宅クラスタの overlay（gitignore）。example をコピーして StorageClass などを書く
   secrets/                *.example.yaml、.sops.yaml
 scripts/
   deploy.sh               イメージのビルド・GHCR へ push → migrate Job → 待つ → 残りを apply
@@ -652,7 +653,7 @@ scripts/
   - Mac でビルドするときは `--platform linux/amd64`（ノードのアーキテクチャに合わせる。`deploy.sh` の変数 `PLATFORM`）
   - ノードは ghcr.io へ外向きに接続する（インフラの外向き通信。アプリの Pod の NetworkPolicy には関係しない）
 - migrate Job は名前が固定なので、`deploy.sh` が前の Job を消してから作り、`kubectl wait --for=condition=complete` で終わるのを待ってから poller を apply する。`ttlSecondsAfterFinished` も付ける
-- postgres：`POSTGRES_USER=app_owner`、`POSTGRES_DB=babyportal`。PVC は overlay の `postgres-pvc.yaml`（`app.kubernetes.io/name: postgres` のラベル付き）
+- postgres：`POSTGRES_USER=app_owner`、`POSTGRES_DB=babyportal`。PVC は overlay の `postgres-pvc.yaml`（`app.kubernetes.io/name: postgres` のラベル付き）。雛形の StorageClass は `REPLACE_WITH_STORAGE_CLASS` で、`deploy.sh` は `REPLACE_WITH_` が残っていたら止まる
 - poller：`concurrencyPolicy: Forbid`、`startingDeadlineSeconds: 60`、`activeDeadlineSeconds: 90`、`backoffLimit: 0`（Job としてのリトライはしない。次の実行に任せる）
 - すべてのコンテナ：`readOnlyRootFilesystem`（postgres を除く）、`allowPrivilegeEscalation: false`、`runAsNonRoot`（postgres を除く。公式イメージは root で起動する）、requests/limits を設定する
 - この環境（開発機）には kubectl が無いので、`kubectl kustomize` は kubectl のコンテナイメージで実行して、出力を確認する
