@@ -3,7 +3,7 @@
 M1（ポーラー＋PostgreSQL）を自宅の K8s に初めてデプロイする手順。`<...>` は自分の値に置き換える。
 
 - 「ノード」と書いたコマンドは K8s のマシンで実行する。それ以外は Mac のリポジトリ直下で実行する
-- Namespace は `baby-portal` を前提にしている。既存の PVC が別の Namespace にある場合は、手順 3 で書き換え、以降のコマンドでも `NAMESPACE=<ns>` を付ける
+- Namespace は `baby-portal`。PostgreSQL のデータは NAS の ボリューム に置く（PVC `postgres-data`、StorageClass `REPLACE_WITH_STORAGE_CLASS`。design.md 7.1）
 
 ## 1. Mac に道具を入れる
 
@@ -29,37 +29,16 @@ kubectl get nodes -o wide                                # 接続できること
 kubectl get nodes -o jsonpath='{.items[*].status.nodeInfo.architecture}'; echo   # amd64 / arm64
 ```
 
-## 3. 既存の PVC を確認する
+## 3. ストレージを確認する
+
+PVC は手順 6 の `deploy.sh` が作る（`deploy/k8s/overlays/home/postgres-pvc.yaml`、10Gi）。ここでは作れる状態かを確かめる。
 
 ```sh
-kubectl get pvc -A
-NS=<PVC の Namespace>; PVC=<PVC 名>
-PV=$(kubectl -n $NS get pvc $PVC -o jsonpath='{.spec.volumeName}'); echo $PV
-
-# 回収ポリシー：Delete なら Retain に変える（PVC を消してもデータが残るように）
-kubectl get pv $PV -o jsonpath='{.spec.persistentVolumeReclaimPolicy}'; echo
-kubectl patch pv $PV -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
-
-# 他の Pod が使っていないこと（何も出なければよい）
-kubectl -n $NS get pods -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.volumes[*].persistentVolumeClaim.claimName}{"\n"}{end}' | grep -w $PVC
-
-# 中身が空であること（hostpath の実体のパスを確認して、ノードで見る）
-kubectl get pv $PV -o jsonpath='{.spec.hostPath.path}{.spec.local.path}'; echo
+kubectl get storageclass REPLACE_WITH_STORAGE_CLASS -o yaml   # reclaimPolicy: Retain、parameters の fsType（ext4 / btrfs）を確認
+kubectl -n CSI ドライバ get pods                          # すべて Running
 ```
 
-```sh
-# ノード（上で出たパス）
-sudo ls -la <パス>
-```
-
-確認した値を overlay に書く。
-
-```sh
-sed -i '' "s/REPLACE_WITH_EXISTING_PVC/$PVC/; s/^namespace: baby-portal/namespace: $NS/" deploy/k8s/overlays/home/kustomization.yaml
-git diff deploy/k8s/overlays/home/kustomization.yaml
-```
-
-Namespace が `baby-portal` 以外なら、`deploy/secrets/secrets.example.yaml` の `namespace:` も同じ値にする。
+NAS の管理画面（管理画面）で、ボリューム を作るボリュームに 10GB 以上の空きがあることを確認する。
 
 ## 4. GHCR のトークンを作る
 
@@ -128,7 +107,15 @@ git commit -m "deploy: 自宅クラスタの設定と暗号化したSecretを追
 PLATFORM=linux/<手順2のアーキテクチャ> scripts/deploy.sh
 ```
 
-ビルド → GHCR へ push → postgres → migrate Job（完了を待つ）→ poller の順に進む。最後に `deployed <tag>` と出れば成功。
+ビルド → GHCR へ push → PVC・postgres → migrate Job（完了を待つ）→ poller の順に進む。最後に `deployed <tag>` と出れば成功。
+
+PVC と PV を確認して、PV 名を控える（NAS の 管理画面 に、この名前を含む ボリューム ができている）。
+
+```sh
+kubectl -n baby-portal get pvc postgres-data       # STATUS が Bound
+kubectl get pv $(kubectl -n baby-portal get pvc postgres-data -o jsonpath='{.spec.volumeName}') \
+  -o custom-columns=NAME:.metadata.name,RECLAIM:.spec.persistentVolumeReclaimPolicy,SIZE:.spec.capacity.storage
+```
 
 - Apple Silicon の Mac で `linux/amd64` をビルドするとエミュレーションになるので、時間がかかる
 - 初回の push のあと、GitHub の Packages で `baby-portal` が **Private** になっていることを確認する
@@ -150,6 +137,9 @@ scripts/kcli.sh feed status      # last_success_at が更新され、last_error_
 
 | 症状 | 確認すること |
 |---|---|
+| PVC が `Pending` | `kubectl -n baby-portal describe pvc postgres-data`、CSI コントローラ のログ、NAS の空き容量 |
+| postgres が `ContainerCreating` のまま | `kubectl -n baby-portal describe pod postgres-0`（ネットワーク の接続エラー）、CSI ノード のログ |
+| すべての Pod が起動しない（`containerd-shim-runc-v1` が無い） | `ランタイムの設定ファイル` の `io.containerd.runc.v1` を `runc.v2` にして K8s を再起動（design.md 7.6） |
 | `ImagePullBackOff` | `ghcr-pull` の Secret とトークンのスコープ（`read:packages`）、イメージのタグ |
 | migrate がつながらない | `kubectl -n baby-portal logs job/migrate`、postgres が Ready か、NetworkPolicy のラベル |
 | poller が `missing_url` | `piyolog-feeds` のキー名が `PIYOLOG_FEED_URL_FIRST` か |

@@ -1,0 +1,16 @@
+# PostgreSQL のデータ。NAS の ボリューム（docs/design.md 7.1）
+# 回収ポリシーが Retain の StorageClass を使うので、PVC を消しても PV と ボリューム は残る
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-data
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/part-of: baby-portal
+spec:
+  storageClassName: REPLACE_WITH_STORAGE_CLASS
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi

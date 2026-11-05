@@ -30,7 +30,7 @@ spec:
       labels:
         app.kubernetes.io/name: postgres
     spec:
-      # hostpath では fsGroup が効かない。runAsUser も指定しない（公式イメージが root で所有者を設定する）
+      # runAsUser・fsGroup は指定しない（公式イメージが root で所有者を設定する）
       containers:
         - name: postgres
           image: docker.io/library/postgres:18
@@ -71,4 +71,4 @@ spec:
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: REPLACE_WITH_EXISTING_PVC
+            claimName: postgres-data # PVC は overlay で作る（StorageClass がクラスタごとの値のため）
