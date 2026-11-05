@@ -73,7 +73,7 @@ test/helpers/         テストごとの一時DB作成、偽feedサーバー
   - SvelteKit の依存は `devDependencies` に置く（adapter-node が `build/` にまとめる）。`dependencies` にあるもの（postgres.js など）は外部のままで、イメージの `npm ci --omit=dev` で入る
 - import：`src/lib/server/`、`src/poller/`、`src/cli/`、`src/migrate.ts` は相対パス（`.ts` 付き）のまま（esbuild のエントリからも同じコードを使うため）。`src/routes/` と画面の部品は `#lib/...`（`package.json` の `imports`。Kit 3 の `$lib` の代わり）を使ってよい
 - 本番用のビルド：`npm run build` が、SvelteKit を `build/`（adapter-node）に、poller / migrate / cli を esbuild で `dist/*.js` に出す。portal は `node build` で起動し、`PORT`（既定 3000）と `HOST` で待ち受け先を決める
-- `/healthz`：`ok` を返すだけのエンドポイント（DB には触れない）。K8s の liveness / readiness に使い、認証の対象から外す
+- `/healthz`：設定（5.1.1）を検証して `ok` を返すエンドポイント（DB には触れない）。K8s の liveness / readiness に使い、認証の対象から外す
 - テスト：vitest は `vitest.config.ts`（SvelteKit のプラグインなし）で、サーバー側のコードと `+server.ts` のハンドラを直接呼んで確かめる。画面の部品のテストは、必要になったら追加する
 - 開発中の画面は `npm run dev`（vite。`DATABASE_URL` はローカルの DB）
 - 開発中の実行は `tsx`（例：`npx tsx src/poller/main.ts`）
@@ -548,9 +548,11 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 #### 5.1.1 認証の実装（M2）
 
 - 依存：`@simplewebauthn/server` 14（`dependencies`）、`@simplewebauthn/browser` 14（`devDependencies`。画面のバンドルに入る）
-- 設定（`src/env.ts` の `defineEnvVars`。Kit 3 の方式で、`$app/env/private` から読む）：
+- 設定（`src/lib/server/portal/config.ts`。`process.env` を最初に使うときに zod で検証する）：
   - `DATABASE_URL`（portal ロール）
   - `PORTAL_ORIGIN`（例 `https://portal.<tailnet>.ts.net`。開発中は `http://localhost:5173`）。RP ID はこのホスト名にする
+  - Kit 3 の `src/env.ts`（`defineEnvVars`）は、`vite build` の解析の段階でもビルドする環境の変数を検証して失敗する。ビルドに本番の値（やダミー）を入れたくないので使わない
+  - 設定が間違っていたら起動後すぐに分かるよう、`/healthz` で設定の検証だけを行う（DB には触れない。検証に失敗したら 500）
 - モジュール（`src/lib/server/auth/`。SvelteKit に依存しない関数にして、実物の DB でテストする）：
   - `tokens.ts`：`randomToken()`（32バイト、base64url）、`sha256hex()`
   - `session.ts`：`createSession` / `validateSession` / `deleteSession`。有効期限は90日。最後の延長から1時間以上たったアクセスで `last_seen_at` と `expires_at` を延ばす（毎回は書かない）。期限切れのセッションとチャレンジは、ログインのたびに消す
