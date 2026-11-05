@@ -49,6 +49,7 @@
 - チャット画面は既存製品ではなく、ポータルとして自作する
 - DBは PostgreSQL を自宅K8s内に置く
 - 既存のPVCを PostgreSQL の StatefulSet で使う
+  - 確認したところ既存の PVC は無かった。ユーザーの判断で、NAS（Retain）の StorageClass で PVC を新しく作り、StatefulSet で使う（[decisions.md](decisions.md) 2026-11-05）
 - AIは Claude API（Anthropic）を使う
 - データの保存場所はDBに一本化する（Markdown/Obsidianへの複製はしない）
 
@@ -100,8 +101,9 @@ M1は早く始めるほど履歴が残るため最優先。**M5はM4（健康記
 
 ## 7. 実装前チェックリスト（ユーザー作業）
 
-- [ ] 既存PVCの名前・Namespace・StorageClass。PVの回収ポリシーが `Delete` なら `Retain` に変更。他のPodが使っていないこと、中身が空であること
-- [ ] ノードのマシン（常時起動・SSD、可能ならLUKS）。hostpathの実体パス
+- [x] 既存PVCの確認 → 無かった。`REPLACE_WITH_STORAGE_CLASS`（Retain）で新しく作る
+- [ ] NAS の空き容量（10Gi 以上）、可能ならボリューム暗号化
+- [ ] ノードのマシン（常時起動・SSD、可能ならLUKS）
 - [ ] tailnet名（パスキーのRP IDになる）、Tailscale Operator の導入、ACL、妻の端末のtailnet参加
 - [ ] 子どもの人数（無料プランは1アカウント1フィード）、フィードURL、発行日
 - [ ] AWS アカウント、S3バケット、バックアップ用IAMユーザー

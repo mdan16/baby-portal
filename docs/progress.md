@@ -20,13 +20,14 @@
 | 5 | 睡眠区間と日次集計のビュー | 完了 | `test/piyolog-views.test.ts`（全 status、JST 日付、日またぎの分割、未入力は null） |
 | 6 | ポーラーのエントリポイントと CLI | 完了 | `test/poller-cli.test.ts`（実プロセスで cli→poller、終了コード、ログにURLなし）、`npm run build`。`scripts/kcli.sh` は単位7で作る |
 | 7 | K8s マニフェスト（postgres・migrate・poller） | 完了 | イメージは GHCR（`ghcr.io/mdan16/baby-portal`、pull は `ghcr-pull`）。 kustomize の出力を kubeconform で検証（7リソース）。イメージをビルドし、コンテナから migrate → cli → poller（poller ロール）→ ビューまでをローカルDBで確認 |
+| 8 | PVC を NAS で新規作成（既存PVCが無かったため） | 設計済 | design.md 7.1、decisions.md 2026-11-05 |
 
 ### M1 の残り：自宅クラスタへのデプロイ（ユーザー作業が必要）
 
 ローカルでは完了条件（定期取得・upsert、エラー時に壊さない、睡眠区間と日次集計）を確認済み。手順は [runbooks/first-deploy.md](runbooks/first-deploy.md)。
 
-- [ ] 1〜2. Mac の道具、ノードの準備（dns・CNI・OS の更新時間帯・kubeconfig）
-- [ ] 3. 既存 PVC の確認（Retain、未使用、空）と overlay への反映
+- [ ] 1〜2. Mac の道具、ノードの準備（dns・CNI・OS の更新時間帯・kubeconfig）。2026-11-05 に containerd の設定を直して全 Pod が Running に戻った
+- [x] 3. 既存 PVC の確認 → 無かった。単位8で `REPLACE_WITH_STORAGE_CLASS` の PVC を作る
 - [ ] 4. GHCR の PAT（push 用 `write:packages`、pull 用 `read:packages`）
 - [ ] 5. age の鍵と、暗号化した Secret（`secrets.enc.yaml`、`ghcr-pull.enc.yaml`）
 - [ ] 6. `scripts/deploy.sh`

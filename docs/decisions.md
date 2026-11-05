@@ -36,8 +36,8 @@
 
 ## 6. K8s：K8s
 
-- hostpathを使う前提にする（イメージのレジストリは GHCR。下の「実装中の決定」を参照）
-- PVC名・Namespace・StorageClass・回収ポリシーは実装前チェックリストで確認し、マニフェストでは kustomize の変数にする
+- ~~hostpathを使う前提にする~~ → NAS の ネットワーク（下の「実装中の決定」2026-11-05）。イメージのレジストリは GHCR（同 2026-11-04）
+- StorageClass はクラスタごとの値なので、PVC は kustomize の overlay に置く
 
 ## 7. 追加データ：当面なし
 
@@ -73,3 +73,11 @@
 - 対応：パッケージは非公開にし、クラスタには `read:packages` だけの PAT を `ghcr-pull` Secret として渡す。push 用の PAT（`write:packages`）は Mac だけに置く
 - 外向き通信：ノードが ghcr.io からイメージを取得する。アプリの外向き通信（ぴよログ・Claude API・S3）とは別の、インフラの通信として扱う
 - 今はビルドと push を Mac から行う。GitHub Actions でのビルドは、必要になったら検討する
+
+## 2026-11-05 PVC は既存のものが無かったため、NAS（Retain）で新しく作る
+
+- 決定事項は「既存のPVCを PostgreSQL の StatefulSet で使う」。クラスタ（ノード）を確認すると PV・PVC が1つも無かった。hostpathも無効で、StorageClass は CSI ドライバ の2つだけだった
+- ユーザーの判断で、`REPLACE_WITH_STORAGE_CLASS`（回収ポリシー Retain）で PVC `postgres-data` を新しく作り、それを StatefulSet で使う。「StatefulSet ＋ 単独の PVC」という形は決定事項のまま
+- 選ばなかった案：hostpath（NAS に依存しないが、ノード のディスクが壊れるとバックアップからの復元になる）、`Delete の StorageClass`（回収ポリシー Delete で、PVC を消すとデータも消える）
+- 影響：NAS が止まると DB も止まる。ノード と NAS の間は ネットワーク（LAN 内）。バックアップ（restic → S3）は変わらず必須
+- 同じ確認の中で、K8s 1.35（containerd 2.1）に上げたあと全 Pod が起動しない障害があった。原因は古い containerd 設定に残っていた `io.containerd.runc.v1`。`runc.v2` に直して復旧した（design.md 7.6）
