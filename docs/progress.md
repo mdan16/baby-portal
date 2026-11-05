@@ -41,7 +41,7 @@
 | # | 単位 | 状態 | メモ |
 |---|---|---|---|
 | 1 | SvelteKit の導入 | 完了 | Kit 3.1 / Svelte 5 / adapter-node、TypeScript 6、Node 22.23.2（`.node-version`）。`npm run check`（svelte-check。M1 のコードとテストも対象になることを、わざと型エラーを入れて確認）、`npm test`（66件。`test/portal-healthz.test.ts` を追加）、`npm run build`（`build/` と `dist/`）。イメージで `node build` → `/healthz` が 200・`/` が表示、同じイメージで migrate → cli → poller が動くことをローカルDBで確認 |
-| 2 | app スキーマ（users・passkeys・sessions・invites・auth_challenges） | 設計済 | design.md 3.4「認証のテーブル」 |
+| 2 | app スキーマ（users・passkeys・sessions・invites・auth_challenges） | 完了 | `drizzle/0003`（テーブル）・`0004`（権限）。`test/app-schema.test.ts`（portal はユーザーと招待を作れない、パスキーは決まった列だけ更新できる、セッションとチャレンジは削除できる、招待を消すとチャレンジも消える）。`npm test` 73件、`npm run check` |
 | 4a | ホーム用のクエリ | 未着手 | |
 | 3 | パスキー認証 | 未着手 | |
 | 4b | ホーム画面 | 未着手 | |

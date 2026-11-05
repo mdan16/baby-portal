@@ -22,6 +22,20 @@
       "when": 1793788012733,
       "tag": "0002_sleep_and_daily_views",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793871526510,
+      "tag": "0003_app_auth_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793871548714,
+      "tag": "0004_app_auth_grants",
+      "breakpoints": true
     }
   ]
 }
