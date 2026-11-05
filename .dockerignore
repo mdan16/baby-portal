@@ -4,3 +4,7 @@ build
 .git
 deploy/secrets
 *.dump
+.svelte-kit
+# 自宅の基盤の情報（CLAUDE.md）
+deploy/k8s/overlays/home
+docs/local

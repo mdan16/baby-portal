@@ -1,4 +1,4 @@
-// poller / migrate / cli を dist/ に1ファイルずつまとめる（SvelteKit は M2 で別に build/ へ出す）
+// poller / migrate / cli を dist/ に1ファイルずつまとめる（SvelteKit は vite build が build/ に出す）
 import { build } from 'esbuild';
 
 await build({

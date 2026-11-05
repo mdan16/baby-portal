@@ -1,4 +1,4 @@
-# アプリイメージ：migrate / poller / cli（M2 で portal を追加）
+# アプリイメージ：portal（node build）/ migrate / poller / cli。Pod ごとに command で切り替える
 FROM docker.io/library/node:22-slim AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
@@ -12,6 +12,7 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
+COPY --from=build /src/build ./build
 COPY --from=build /src/dist ./dist
 COPY drizzle ./drizzle
 USER node
