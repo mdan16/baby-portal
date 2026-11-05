@@ -42,7 +42,7 @@
 |---|---|---|---|
 | 1 | SvelteKit の導入 | 完了 | Kit 3.1 / Svelte 5 / adapter-node、TypeScript 6、Node 22.23.2（`.node-version`）。`npm run check`（svelte-check。M1 のコードとテストも対象になることを、わざと型エラーを入れて確認）、`npm test`（66件。`test/portal-healthz.test.ts` を追加）、`npm run build`（`build/` と `dist/`）。イメージで `node build` → `/healthz` が 200・`/` が表示、同じイメージで migrate → cli → poller が動くことをローカルDBで確認 |
 | 2 | app スキーマ（users・passkeys・sessions・invites・auth_challenges） | 完了 | `drizzle/0003`（テーブル）・`0004`（権限）。`test/app-schema.test.ts`（portal はユーザーと招待を作れない、パスキーは決まった列だけ更新できる、セッションとチャレンジは削除できる、招待を消すとチャレンジも消える）。`npm test` 73件、`npm run check` |
-| 4a | ホーム用のクエリ | 設計済 | design.md 5.2.1 |
+| 4a | ホーム用のクエリ | 完了 | `domain/read/home.ts`・`alerts.ts`。`test/home-alerts.test.ts`（4.4 の各条件の境界：29/30分、6時間、3回連続、失効の10日前・当日、JST の日付）、`test/home-data.test.ts`（削除済み・未来の記録を使わない、memo を返さない、睡眠帯の切り詰めと睡眠中、今日の集計、子どもごとのアラート）。`npm test` 87件 |
 | 3 | パスキー認証 | 未着手 | |
 | 4b | ホーム画面 | 未着手 | |
 | 5 | PWA | 未着手 | |
