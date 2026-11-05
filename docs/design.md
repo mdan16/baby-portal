@@ -560,6 +560,37 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 - PWA：`manifest.webmanifest`（`display: standalone`）、apple-touch-icon。Service Worker は静的アセットだけをキャッシュし、API と HTML はキャッシュしない
 - メモなどのユーザー由来のテキストは通常の補間 `{text}` で表示する。`{@html}` は使わない（lint で禁止）
 
+### 5.2.1 ホームのデータ（`domain/read/home.ts`）
+
+画面から切り離した関数にして、実物の DB でテストする。チャットの「今日のまとめ」（M3）からも使う。
+
+- `getHome(sql, now): HomeData` … 子どもごとの `ChildHome[]` と、全体の `alerts`
+- `ChildHome`：
+  - `child`：`id`・`displayName`・`birthDate`
+  - `lastFeeding`：BreastFeeding / Formula / ExpressedBreastMilk のうち最新の1件（`type`・`at`・`ml`・`leftSec`・`rightSec`）。無ければ null
+  - `lastPee`・`lastPoop`：最新の時刻。無ければ null
+  - `today`：`daily_summary` の JST の今日の行。行が無ければ件数は 0、量は null（「記録なし」）
+  - `sleepBand`：`now - 24h` から `now` に掛かる睡眠区間（`closed` と `ongoing`）を、その範囲に切り詰めた `{ start, end, ongoing }[]`。`ongoing` の終わりは `now`
+  - `sleepingSince`：`ongoing` の区間があればその開始時刻
+  - `feed`：`feed_state` の `lastSuccessAt`・`lastErrorCode`・`consecutiveFailures`・`urlIssuedAt`・`expiresOn`
+- `ongoing` かどうかは `sleep_sessions` ビューが DB の `now()` で決める（引数の `now` は切り詰めと経過時間に使う）
+- 削除済み（`deleted_at` あり）の記録は使わない。memo は返さない（ホームには出さない）
+
+**アラート**（`alertsFor(feedState, child, now)`。純粋関数にして、4.4 の表を条件ごとにテストする）
+
+| 条件 | level | code |
+|---|---|---|
+| 一度も取得できていない（`last_success_at` が null） | warn | `feed_never` |
+| `last_success_at` から6時間以上 | warn | `feed_stale_6h` |
+| 30分以上（6時間未満） | caution | `feed_stale_30m` |
+| `last_error_code = feed_unavailable` かつ `consecutive_failures >= 3` | warn | `feed_unavailable` |
+| `last_error_code` が `schema_mismatch` / `parse_error` / `feed_response_too_large` | warn | `feed_format` |
+| `url_issued_at + 80日` 以降（失効前） | caution | `url_expiring`（残り日数付き） |
+| `url_issued_at + 90日` 以降 | warn | `url_expired` |
+
+- アラートは `{ level, code, childId, message, days? }`。文言はこの関数で作る（画面とチャットで同じ文言にする）
+- 並び順は warn → caution。バックアップのアラート（4.4 の最後の行）は M5 で `app.system_status` を作るときに足す
+
 ### 5.3 ログ
 
 - pino の JSON ログ。出すのはリクエストのメソッド・パス（クエリなし）・ステータス・時間・user_id だけ
