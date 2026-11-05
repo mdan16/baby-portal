@@ -2,12 +2,14 @@
 import { parseArgs } from 'node:util';
 import postgres from 'postgres';
 import { feedUrlEnvName } from '../poller/run.ts';
-import { childAdd, CliError, feedRotated, feedStatus } from './commands.ts';
+import { childAdd, CliError, feedRotated, feedStatus, invite, userAdd } from './commands.ts';
 
 const USAGE = `usage:
   cli child add --slug <slug> --name <表示名> [--birth-date YYYY-MM-DD]
   cli feed rotated --child <slug> --issued-at YYYY-MM-DD
-  cli feed status`;
+  cli feed status
+  cli user add --name <name> --display-name <表示名>
+  cli invite --user <name>      （PORTAL_ORIGIN があれば URL で表示する）`;
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -17,6 +19,8 @@ const { positionals, values } = parseArgs({
     'birth-date': { type: 'string' },
     child: { type: 'string' },
     'issued-at': { type: 'string' },
+    'display-name': { type: 'string' },
+    user: { type: 'string' },
   },
 });
 
@@ -42,6 +46,16 @@ try {
     case 'feed status':
       console.table(await feedStatus(sql));
       break;
+    case 'user add': {
+      const user = await userAdd(sql, { name: values.name, displayName: values['display-name'] });
+      console.log(`登録しました（id=${user.id}）。cli invite --user ${values.name} で招待を発行してください`);
+      break;
+    }
+    case 'invite': {
+      const created = await invite(sql, { user: values.user, origin: process.env.PORTAL_ORIGIN });
+      console.log(`招待（1回限り、${created.expiresAt.toISOString()} まで）：\n${created.url}`);
+      break;
+    }
     default:
       console.error(USAGE);
       process.exitCode = 2;

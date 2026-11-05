@@ -1,4 +1,5 @@
 import type postgres from 'postgres';
+import { createInvite } from '../lib/server/auth/invite.ts';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -60,4 +61,24 @@ export async function feedStatus(sql: postgres.Sql): Promise<FeedStatusRow[]> {
     from piyolog.children c left join piyolog.feed_state s on s.child_id = c.id
     order by c.id
   `;
+}
+
+export async function userAdd(sql: postgres.Sql, o: { name?: string; displayName?: string }) {
+  if (!o.name || !/^[a-z0-9-]+$/.test(o.name)) throw new CliError('--name は英小文字・数字・ハイフンで指定してください');
+  if (!o.displayName) throw new CliError('--display-name を指定してください');
+  const [user] = await sql<{ id: number }[]>`
+    insert into app.users (name, display_name) values (${o.name}, ${o.displayName})
+    on conflict (name) do nothing returning id
+  `;
+  if (!user) throw new CliError(`ユーザー ${o.name} は既にいます`);
+  return user;
+}
+
+// 招待の URL（origin が無ければパスだけ）。トークンは画面に一度だけ出す
+export async function invite(sql: postgres.Sql, o: { user?: string; origin?: string }, now = new Date()) {
+  if (!o.user) throw new CliError('--user を指定してください');
+  const created = await createInvite(sql, o.user, now);
+  if (!created) throw new CliError(`ユーザー ${o.user} がいないか、無効になっています`);
+  const path = `/auth/invite/${created.token}`;
+  return { url: o.origin ? new URL(path, o.origin).toString() : path, expiresAt: created.expiresAt };
 }
