@@ -302,7 +302,7 @@ create table health.record_revisions (
 | `pending_records` | `id`、`conversation_id`、`tool_use_id`、`kind`、`payload jsonb`、`status`（pending / confirmed / cancelled）、`edited boolean`、`resolved_by`、`resolved_at`、`resolved_record_type`、`resolved_record_id` |
 | `api_usage` | `id`、`at`、`user_id`、`conversation_id`、`model`、`input_tokens`、`output_tokens`、`cache_read_tokens`、`cache_write_tokens`、`cost_usd numeric` |
 | `settings` | `key text primary key`、`value jsonb`、`updated_by`、`updated_at`（`share_memo_with_ai` など） |
-| `system_status` | `key text primary key`（backup / poller:<child>）、`ok boolean`、`message text`、`at timestamptz` |
+| `system_status` | `key text primary key`（backup）、`ok boolean`、`message text`、`at timestamptz`（8.1。M5 で作る） |
 
 #### 認証のテーブル（M2）
 
@@ -589,7 +589,8 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 | `url_issued_at + 90日` 以降 | warn | `url_expired` |
 
 - アラートは `{ level, code, childId, message, days? }`。文言はこの関数で作る（画面とチャットで同じ文言にする）
-- 並び順は warn → caution。バックアップのアラート（4.4 の最後の行）は M5 で `app.system_status` を作るときに足す
+- 並び順は warn → caution
+- バックアップのアラート（8.1 の `app.system_status`）：`alertsForBackup(status, now)`。子どもには結び付けない（`childId` は null）
 
 ### 5.3 ログ
 
@@ -774,16 +775,37 @@ scripts/
 ### 8.1 日次（CronJob 03:30 JST、`timeZone: Asia/Tokyo`）
 
 ```sh
-pg_dumpall -h postgres -U backup --globals-only --no-role-passwords \
-  | restic backup --stdin --stdin-filename globals.sql --tag daily
-pg_dump -h postgres -U backup -Fc babyportal \
-  | restic backup --stdin --stdin-filename babyportal.dump --tag daily
-restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12
-# 日曜のみ prune、月初のみ check --read-data-subset=10%
+# /work は emptyDir。2つのファイルを書いてから、1つのスナップショットにする
+pg_dumpall -h postgres -U backup --globals-only --no-role-passwords -f /work/dump/globals.sql
+pg_dump    -h postgres -U backup -Fc -f /work/dump/babyportal.dump babyportal
+pg_restore --list /work/dump/babyportal.dump > /dev/null     # 壊れたダンプを上げない
+restic backup /work/dump --tag daily --host baby-portal
+restic forget --tag daily --host baby-portal --keep-daily 7 --keep-weekly 4 --keep-monthly 12
+# 日曜だけ --prune を付ける。毎月1日だけ restic check --read-data-subset=10%
 ```
 
-- 終わったら `app.system_status[backup]` に結果を書く（`backup` ロールにはこの1テーブルだけ INSERT/UPDATE を付与する）
-- `pipefail` を有効にし、pg_dump が失敗したら restic のスナップショットを作らない（stdin が空のまま成功扱いにならないよう、終了コードを確認する）
+- 当初はファイルごとに `restic backup --stdin` する案だった。パイプの途中の失敗を見落としやすく、スナップショットも2つに分かれるため、ファイルに書いてから1回で上げる形にした。ダンプは数 MB なので emptyDir で足りる
+- リポジトリが無ければ最初の実行で `restic init` する（`restic cat config` が失敗したときだけ。既にあれば init は失敗するので上書きはされない）
+- `set -euo pipefail`。どれかが失敗したら、そこで止めてスナップショットを作らない
+- 終わったら `app.system_status` の `backup` 行に結果を書く。成功：`ok = true`、`message` はスナップショットの短い ID とダンプの大きさ。失敗：`ok = false`、`message` は失敗した段階の名前（`pg_dump` など）だけ。コマンドの出力（接続情報が混じりうる）は入れない
+- イメージ：`docker/backup/Dockerfile`（`postgres:18` ＋ Debian の `restic` パッケージ）。`ghcr.io/mdan16/baby-portal-backup:<git の短いハッシュ>`。`deploy.sh` がアプリのイメージと一緒にビルドして push する
+- CronJob `backup`：`schedule: "30 3 * * *"`、`timeZone: Asia/Tokyo`、`concurrencyPolicy: Forbid`、`backoffLimit: 1`、`activeDeadlineSeconds: 1800`。postgres のイメージのユーザー（999）で動かし、`readOnlyRootFilesystem`。`/work` と `/tmp` は emptyDir、restic のキャッシュは `/work/cache`
+- 環境変数：Secret `backup`（`RESTIC_REPOSITORY`、`RESTIC_PASSWORD`、`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`）を `envFrom`、`PGPASSWORD` は `db-roles` の `BACKUP_PASSWORD`
+- NetworkPolicy `backup`：poller と同じ（DNS、postgres、プライベート以外の 443）
+
+#### `app.system_status`
+
+```sql
+create table app.system_status (
+  key     text primary key,     -- backup
+  ok      boolean not null,
+  message text,
+  at      timestamptz not null
+);
+```
+
+- 権限：backup に `app` の USAGE と、このテーブルの SELECT / INSERT / UPDATE。portal は SELECT だけ（既定の INSERT / UPDATE を外す）
+- ホームのアラート（5.2.1 に追加）：`ok = false` → warn `backup_failed`、`at` から36時間以上 → warn `backup_stale`、行が無い → caution `backup_never`
 
 ### 8.2 S3
 
@@ -794,7 +816,11 @@ restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12
 
 ### 8.3 リストア
 
-手順は [runbooks/restore.md](runbooks/restore.md)。M5 の完了条件は、この手順で別の環境に戻し、件数の一致を確認できたこと。以後は月1回、手で（または `restore-verify` Job で）確認する。
+手順は [runbooks/restore.md](runbooks/restore.md)。M5 の完了条件は、この手順で別の環境に戻し、件数の一致を確認できたこと。以後は月1回、手で確認する。
+
+- `scripts/restore-test.sh`：Mac で実行する。restic で最新のスナップショットを取り出し、使い捨ての `postgres:18` コンテナ（podman / docker）に globals → `pg_restore` の順で戻し、主なテーブルの件数と最新時刻を表示する。本番の DB には接続しない
+- 戻し先のコンテナは終わったら消す（ダンプのファイルも一時ディレクトリごと消す）
+- 本番の件数との比較は `scripts/kcli.sh` ではなく、本番の postgres に `kubectl exec` で同じクエリを流して目で比べる（バックアップの時刻以降の差は許容）
 
 ## 9. セキュリティ・プライバシー
 
