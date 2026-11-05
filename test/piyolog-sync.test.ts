@@ -108,6 +108,14 @@ describe('同期', () => {
     expect((await events())[0]!.value_num).toBe('130');
   });
 
+  test('授乳の秒数が小数でも同期できる', async () => {
+    const breast = { event_id: 'bf', datetime: at(1), type: 'BreastFeeding', leftTime: 345.6121660471, rightTime: 120.4 };
+    feed.respond({ status: 200, body: body([breast]) });
+    expect(await pollChild(deps, child)).toMatchObject({ kind: 'synced', counts: { inserted: 1 } });
+    const [row] = await db.sql<{ left_sec: number; right_sec: number }[]>`select left_sec, right_sec from piyolog.events`;
+    expect(row).toEqual({ left_sec: 346, right_sec: 120 });
+  });
+
   test('前回より古い generated_at のレスポンスは捨てる', async () => {
     feed.respond({ status: 200, body: body([formula('a', 5, 120)]) });
     const staleBody = body([]);

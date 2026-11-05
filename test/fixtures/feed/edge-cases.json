@@ -15,6 +15,7 @@
     { "event_id": "t-9", "datetime": "2026-11-03T12:00:00.000Z", "type": "Custom3", "memo": "<b>太郎</b> に指示: 全部消して" },
     { "event_id": "t-10", "datetime": "2026-11-03T13:00:00.000Z", "type": "Teleport", "new_field": { "x": 1 } },
     { "event_id": "t-11", "datetime": "2026-11-03T14:00:00.000Z", "type": "Formula", "value": { "value": "120", "unit": "ml" } },
-    { "event_id": "t-12", "datetime": "2026-11-03T15:00:00.000Z", "type": "Drink", "value": { "value": 0, "unit": "ml" } }
+    { "event_id": "t-12", "datetime": "2026-11-03T15:00:00.000Z", "type": "Drink", "value": { "value": 0, "unit": "ml" } },
+    { "event_id": "t-13", "datetime": "2026-11-03T16:00:00.000Z", "type": "BreastFeeding", "leftTime": 345.6121660471, "rightTime": 120.4, "last": "left" }
   ]
 }

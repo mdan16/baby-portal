@@ -42,6 +42,11 @@ describe('境界のケース', () => {
     expect(byId(feed.events, 't-5')).toMatchObject({ valueNum: null, valueUnit: null });
   });
 
+  test('授乳の秒数は小数で来ても整数秒に丸める', () => {
+    expect(byId(feed.events, 't-13')).toMatchObject({ leftSec: 346, rightSec: 120, lastSide: 'left' });
+    expect(byId(feed.events, 't-13').raw.leftTime).toBe(345.6121660471);
+  });
+
   test('足のサイズは片方だけでもよい', () => {
     expect(byId(feed.events, 't-3')).toMatchObject({ footLeftCm: 12.3, footRightCm: null, valueNum: null });
   });

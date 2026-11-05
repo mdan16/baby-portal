@@ -58,6 +58,12 @@ function positive(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
 }
 
+// 実データは小数の秒数で来るが、列は int なので四捨五入する
+function seconds(v: unknown): number | null {
+  const n = positive(v);
+  return n === null ? null : Math.round(n);
+}
+
 function str(v: unknown): string | null {
   return typeof v === 'string' && v.length > 0 ? v : null;
 }
@@ -78,8 +84,8 @@ function normalize(raw: Record<string, unknown>, base: z.infer<typeof baseRecord
     occurredAt: base.datetime,
     valueNum,
     valueUnit: valueNum === null ? null : str(value?.unit),
-    leftSec: isBreast ? positive(raw.leftTime) : null,
-    rightSec: isBreast ? positive(raw.rightTime) : null,
+    leftSec: isBreast ? seconds(raw.leftTime) : null,
+    rightSec: isBreast ? seconds(raw.rightTime) : null,
     lastSide: isBreast ? oneOf(raw.last, SIDES) : null,
     footLeftCm: isFoot ? positive(value?.left) : null,
     footRightCm: isFoot ? positive(value?.right) : null,
