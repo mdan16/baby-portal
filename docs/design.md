@@ -775,6 +775,12 @@ create table app.settings (
 - 自分のパスキーの一覧（端末名・登録日・最終利用日）。無効化は M3 では作らない（必要なら CLI で `revoked_at` を入れる）
 - 集計は `src/lib/server/domain/read/settings.ts`（`monthlyCost(sql, now)`、`ownPasskeys(sql, userId)`）。実物の DB でテストする
 
+#### 6.0.6 K8s（M3）
+
+- Secret `anthropic`（キー `api_key`）を、Deployment `baby-portal` の `ANTHROPIC_API_KEY` に渡す。`optional: true` にして、Secret が無くても portal は起動する（チャットだけが「準備中」になる）
+- NetworkPolicy `baby-portal` の egress に、プライベート以外の 443 番を足す（Claude API）。poller・backup と同じ書き方
+- 手順は [runbooks/chat-setup.md](runbooks/chat-setup.md)：Console で API キーを作り、ワークスペースの月の上限を設定 → sops で Secret に入れる → デプロイ → 実際に話して確認
+
 ### 6.1 ツール
 
 ツールは `domain/` の関数として、zod で入出力を定義する。tools 定義は `z.toJSONSchema()` で生成する。
@@ -897,7 +903,7 @@ Claude → propose_*（tool_use）
 | 対象 | ingress | egress |
 |---|---|---|
 | postgres | portal / poller / backup / migrate の 5432 から | なし |
-| portal | Tailscale Operator のプロキシ（Namespace `tailscale`）から | DNS、postgres（M3 で 0.0.0.0/0:443 を足す） |
+| portal（`baby-portal`） | Tailscale Operator のプロキシ（Namespace `tailscale`）から | DNS、postgres、0.0.0.0/0:443（Claude API。M3） |
 | poller | なし | DNS、postgres、0.0.0.0/0:443 |
 | backup | なし | DNS、postgres、0.0.0.0/0:443 |
 
