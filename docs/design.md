@@ -16,7 +16,7 @@
               │ domain/：ツール関数（チャット・画面・MCPで共有） │
               └──────────────┬──────────────────┘
                              │ Claude API
-      Tailscale Operator Ingress（https://portal.<tailnet>.ts.net）
+      Tailscale Operator Ingress（https://baby-portal.<tailnet>.ts.net）
                              │
                夫婦の iPhone / iPad / Mac（Tailscale 常時ON）
 ```
@@ -538,7 +538,7 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 
 ### 5.1 認証（パスキー）
 
-- `@simplewebauthn/server` と `@simplewebauthn/browser` を使う。`rpID = portal.<tailnet>.ts.net`、`origin = https://portal.<tailnet>.ts.net`（環境変数）
+- `@simplewebauthn/server` と `@simplewebauthn/browser` を使う。`rpID = baby-portal.<tailnet>.ts.net`、`origin = https://baby-portal.<tailnet>.ts.net`（環境変数）
 - 登録：`cli invite --user <name>` → `https://.../auth/invite/<token>`（24時間有効、1回限り。DBにはハッシュだけを保存）→ パスキーを作成 → `passkeys` に保存してログイン状態にする
 - ログイン：discoverable credential（ユーザー名の入力なし）。`userVerification: 'required'`
 - セッション：Cookie `sid`（httpOnly、Secure、SameSite=Lax、Path=/）。有効期限は90日で、アクセスのたびに延長する。サーバー側でも失効させられる
@@ -550,7 +550,7 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 - 依存：`@simplewebauthn/server` 14（`dependencies`）、`@simplewebauthn/browser` 14（`devDependencies`。画面のバンドルに入る）
 - 設定（`src/lib/server/portal/config.ts`。`process.env` を最初に使うときに zod で検証する）：
   - `DATABASE_URL`（portal ロール）
-  - `PORTAL_ORIGIN`（例 `https://portal.<tailnet>.ts.net`。開発中は `http://localhost:5173`）。RP ID はこのホスト名にする
+  - `PORTAL_ORIGIN`（例 `https://baby-portal.<tailnet>.ts.net`。開発中は `http://localhost:5173`）。RP ID はこのホスト名にする
   - Kit 3 の `src/env.ts`（`defineEnvVars`）は、`vite build` の解析の段階でもビルドする環境の変数を検証して失敗する。ビルドに本番の値（やダミー）を入れたくないので使わない
   - 設定が間違っていたら起動後すぐに分かるよう、`/healthz` で設定の検証だけを行う（DB には触れない。検証に失敗したら 500）
 - モジュール（`src/lib/server/auth/`。SvelteKit に依存しない関数にして、実物の DB でテストする）：
@@ -752,7 +752,7 @@ Claude → propose_*（tool_use）
 
 ### 7.3 入口
 
-- Tailscale Kubernetes Operator を導入し、`Ingress { ingressClassName: tailscale, tls: [{hosts: [portal]}] }` を作る → `https://portal.<tailnet>.ts.net`
+- Tailscale Kubernetes Operator を導入し、`Ingress { ingressClassName: tailscale, tls: [{hosts: [baby-portal]}] }` を作る → `https://baby-portal.<tailnet>.ts.net`
 - Tailscale ACL：家族のユーザー（またはタグ）からだけ `tag:k8s` の portal の443番に届くようにする
 - 家族の端末は Tailscale を常時ON（On Demand）にする
 
@@ -760,10 +760,10 @@ Claude → propose_*（tool_use）
 
 - `deploy/k8s/base/portal.yaml`：
   - Deployment `portal`（replicas 1）：`node build`、`PORT=3000`。`DATABASE_URL=postgres://portal:$(PORTAL_PASSWORD)@postgres:5432/babyportal`。`PORTAL_ORIGIN` は ConfigMap `portal` から
-  - `HOST_HEADER=x-forwarded-host`、`PROTOCOL_HEADER=x-forwarded-proto`：adapter-node はこれでリクエストの origin を決め、SvelteKit の CSRF の検査はそれとブラウザの `Origin` を比べる。Tailscale のプロキシが TLS を終端して HTTP で転送しても、`https://portal.<tailnet>.ts.net` として扱われる。ヘッダーが無ければ Host ヘッダーと `https` になる。portal に届くのは Tailscale のプロキシからだけ（NetworkPolicy）なので、このヘッダーを信用してよい
+  - `HOST_HEADER=x-forwarded-host`、`PROTOCOL_HEADER=x-forwarded-proto`：adapter-node はこれでリクエストの origin を決め、SvelteKit の CSRF の検査はそれとブラウザの `Origin` を比べる。Tailscale のプロキシが TLS を終端して HTTP で転送しても、`https://baby-portal.<tailnet>.ts.net` として扱われる。ヘッダーが無ければ Host ヘッダーと `https` になる。portal に届くのは Tailscale のプロキシからだけ（NetworkPolicy）なので、このヘッダーを信用してよい
   - liveness / readiness は `GET /healthz`。requests 100m/256Mi、limits 1Gi。`runAsNonRoot`（1000）、`readOnlyRootFilesystem`
   - Service `portal`（ClusterIP、80 → 3000）
-  - Ingress `portal`：`ingressClassName: tailscale`、`defaultBackend` は Service `portal`、`tls.hosts: [portal]`
+  - Ingress `portal`：`ingressClassName: tailscale`、`defaultBackend` は Service `portal`、`tls.hosts: [baby-portal]`（tailnet 上の名前。K8s の中のリソース名は `portal` のまま）
 - ConfigMap `portal`（`PORTAL_ORIGIN`）は overlay に置く。tailnet 名を含むので、`overlays/example` は `REPLACE_WITH_PORTAL_ORIGIN`、実際の値は gitignore した `overlays/home` にだけ書く
 - NetworkPolicy `portal`：ingress は Namespace `tailscale`（Operator とプロキシの Namespace）の Pod から 3000 番だけ。egress は DNS と postgres だけ（Claude API への 443 は M3 で足す）
 - `deploy.sh`：最後に `kubectl rollout status deployment/portal` を待つ
