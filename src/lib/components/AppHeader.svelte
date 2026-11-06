@@ -6,6 +6,7 @@
   const links = [
     { href: '/', label: 'ホーム' },
     { href: '/chat', label: 'チャット' },
+    { href: '/settings', label: '設定' },
   ];
   const current = (href: string) => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href));
 </script>
