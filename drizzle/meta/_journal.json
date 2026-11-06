@@ -50,6 +50,20 @@
       "when": 1793871764150,
       "tag": "0006_app_system_status_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793974154177,
+      "tag": "0007_app_chat_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793974154562,
+      "tag": "0008_app_chat_grants",
+      "breakpoints": true
     }
   ]
 }

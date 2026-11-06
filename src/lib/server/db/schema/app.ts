@@ -1,4 +1,19 @@
-import { bigint, boolean, customType, index, pgSchema, smallint, smallserial, text, timestamp } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  bigserial,
+  boolean,
+  customType,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgSchema,
+  smallint,
+  smallserial,
+  text,
+  timestamp,
+  unique,
+} from 'drizzle-orm/pg-core';
 
 export const app = pgSchema('app');
 
@@ -76,4 +91,63 @@ export const systemStatus = app.table('system_status', {
   ok: boolean('ok').notNull(),
   message: text('message'),
   at: tstz('at').notNull(),
+});
+
+// チャット（docs/design.md 6.0.1）。会話は各自のもの
+export const conversations = app.table(
+  'conversations',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    userId: smallint('user_id')
+      .notNull()
+      .references(() => users.id),
+    title: text('title').notNull(),
+    modelTier: text('model_tier').notNull().default('daily'),
+    createdAt: tstz('created_at').notNull().defaultNow(),
+    updatedAt: tstz('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('conversations_user_updated_idx').on(t.userId, t.updatedAt.desc())],
+);
+
+// content は Anthropic の content ブロックの配列そのもの。追記だけで、書き換えない
+export const messages = app.table(
+  'messages',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    conversationId: bigint('conversation_id', { mode: 'number' })
+      .notNull()
+      .references(() => conversations.id),
+    seq: integer('seq').notNull(),
+    role: text('role').notNull(),
+    content: jsonb('content').notNull(),
+    model: text('model'),
+    createdAt: tstz('created_at').notNull().defaultNow(),
+  },
+  (t) => [unique('messages_conversation_seq_key').on(t.conversationId, t.seq)],
+);
+
+export const apiUsage = app.table(
+  'api_usage',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    at: tstz('at').notNull().defaultNow(),
+    userId: smallint('user_id')
+      .notNull()
+      .references(() => users.id),
+    conversationId: bigint('conversation_id', { mode: 'number' }).references(() => conversations.id),
+    model: text('model').notNull(),
+    inputTokens: integer('input_tokens').notNull(),
+    outputTokens: integer('output_tokens').notNull(),
+    cacheReadTokens: integer('cache_read_tokens').notNull().default(0),
+    cacheWriteTokens: integer('cache_write_tokens').notNull().default(0),
+    costUsd: numeric('cost_usd', { precision: 12, scale: 6, mode: 'number' }).notNull(),
+  },
+  (t) => [index('api_usage_at_idx').on(t.at)],
+);
+
+export const settings = app.table('settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  updatedBy: smallint('updated_by').references(() => users.id),
+  updatedAt: tstz('updated_at').notNull().defaultNow(),
 });

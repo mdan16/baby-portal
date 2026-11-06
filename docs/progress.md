@@ -60,7 +60,7 @@
 
 | # | 単位 | 状態 | メモ |
 |---|---|---|---|
-| 1 | チャットのテーブル（conversations・messages・api_usage・settings） | 設計済 | design.md 6.0.1 |
+| 1 | チャットのテーブル（conversations・messages・api_usage・settings） | 完了 | `drizzle/0007`・`0008`。`test/app-schema.test.ts`（会話は題名と区分だけ更新、メッセージと利用量は追記だけ、メモは既定で渡さない）。`npm test` 122件 |
 | 2 | 読み取りツール（piyolog） | 未着手 | |
 | 3 | チャットのループ（モデルの振り分け・キャッシュ・利用量） | 未着手 | |
 | 4 | チャットの API（SSE）と画面 | 未着手 | |

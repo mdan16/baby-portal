@@ -85,6 +85,27 @@ describe('portal の権限', () => {
     expect(await allowed('backup', 'delete from app.system_status')).toBe(false);
   });
 
+  test('会話は作れて題名と区分だけ変えられる。メッセージと利用量は追記だけ', async () => {
+    await db.sql`insert into app.conversations (user_id, title) values (1, 'x') on conflict do nothing`;
+    expect(await allowed('portal', `insert into app.conversations (user_id, title) values (1, 't')`)).toBe(true);
+    expect(await allowed('portal', `update app.conversations set title = 'y', model_tier = 'consult', updated_at = now()`)).toBe(true);
+    expect(await allowed('portal', `update app.conversations set user_id = 2`)).toBe(false);
+    const msg = `insert into app.messages (conversation_id, seq, role, content) values (1, 0, 'user', '[]')`;
+    expect(await allowed('portal', msg)).toBe(true);
+    await db.sql.unsafe(msg);
+    expect(await allowed('portal', `update app.messages set content = '[]'`)).toBe(false);
+    expect(await allowed('portal', 'delete from app.messages')).toBe(false);
+    const usage = `insert into app.api_usage (user_id, model, input_tokens, output_tokens, cost_usd) values (1, 'm', 1, 1, 0)`;
+    expect(await allowed('portal', usage)).toBe(true);
+    expect(await allowed('portal', 'update app.api_usage set cost_usd = 0')).toBe(false);
+  });
+
+  test('設定は portal が読み書きでき、メモは既定で Claude に渡さない', async () => {
+    const [row] = await db.sql`select value from app.settings where key = 'share_memo_with_ai'`;
+    expect(row!.value).toBe(false);
+    expect(await allowed('portal', `update app.settings set value = 'true', updated_by = 1, updated_at = now()`)).toBe(true);
+  });
+
   test('backup は app を読める', async () => {
     expect(await allowed('backup', 'select * from app.passkeys')).toBe(true);
   });
