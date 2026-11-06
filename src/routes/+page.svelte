@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { invalidateAll } from '$app/navigation';
+  import AppHeader from '#lib/components/AppHeader.svelte';
   import AlertBanner from '#lib/components/home/AlertBanner.svelte';
   import ChildCard from '#lib/components/home/ChildCard.svelte';
   import { jstDateTime } from '#lib/format.ts';
@@ -49,13 +50,7 @@
 </script>
 
 <div class="page">
-  <header class="top">
-    <h1>子育てポータル</h1>
-    <div class="me">
-      {#if data.user}<span>{data.user.displayName}</span>{/if}
-      <form method="POST" action="/auth/logout"><button class="link">ログアウト</button></form>
-    </div>
-  </header>
+  <AppHeader user={data.user} />
 
   <AlertBanner alerts={data.home.alerts} />
 
@@ -87,33 +82,6 @@
     padding: 0.75rem 1rem 2rem;
     display: grid;
     gap: 1rem;
-  }
-  .top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  h1 {
-    margin: 0;
-    font-size: 1.05rem;
-  }
-  .me {
-    display: flex;
-    gap: 0.75rem;
-    align-items: center;
-    font-size: 0.9rem;
-    color: var(--muted);
-  }
-  .me form {
-    margin: 0;
-  }
-  .link {
-    font: inherit;
-    background: none;
-    border: 0;
-    padding: 0;
-    color: var(--accent);
-    cursor: pointer;
   }
   .cards {
     display: grid;

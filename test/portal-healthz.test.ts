@@ -4,8 +4,9 @@ import { loadConfig } from '../src/lib/server/portal/config.ts';
 const ok = { DATABASE_URL: 'postgres://portal:pw@postgres:5432/babyportal', PORTAL_ORIGIN: 'https://portal.example.ts.net' };
 
 describe('loadConfig', () => {
-  it('正しい値を受け付ける', () => {
-    expect(loadConfig(ok)).toEqual(ok);
+  it('正しい値を受け付ける。API キーは無くてもよく、モデルには既定がある', () => {
+    expect(loadConfig(ok)).toEqual({ ...ok, ANTHROPIC_API_KEY: undefined, MODEL_DAILY: 'claude-haiku-5-5', MODEL_CONSULT: 'claude-sonnet-5-5' });
+    expect(loadConfig({ ...ok, ANTHROPIC_API_KEY: '', MODEL_DAILY: 'm' })).toMatchObject({ ANTHROPIC_API_KEY: undefined, MODEL_DAILY: 'm' });
   });
 
   it('不正なら変数の名前だけを出し、値は出さない', () => {
