@@ -703,6 +703,26 @@ create table app.settings (
 - 権限：portal は既定どおり SELECT / INSERT / UPDATE。ただし `messages` と `api_usage` は追記だけ（UPDATE を外す）。履歴を書き換えない（Claude の thinking ブロックは書き換えた履歴では無効になるため、会話は追記だけにする）
 - `settings` の初期値はマイグレーションで入れる：`share_memo_with_ai = false`（メモには個人情報が入りうるので、設定画面で ON にするまで Claude に渡さない）
 
+#### 6.0.2 読み取りツール（M3）
+
+`src/lib/server/domain/read/tools.ts`。1つのツールは `{ name, description, input（zod）, progress（画面に出す「◯◯を調べています」）, run(ctx, input) }`。`ctx` は `{ sql, now, shareMemo }`。
+
+| ツール | 入力 | 返すもの |
+|---|---|---|
+| `get_daily_summary` | `date?`（JST の日付。省略で今日） | 子どもごとに、その日と前日の `daily_summary`（授乳回数・ミルク量・おしっこ・うんち・睡眠・最高体温） |
+| `get_sleep` | `from`、`to`（JST の日付、両端を含む） | 子どもごとに、睡眠区間（`closed`・`ongoing`。開始・終了・分）と日ごとの合計 |
+| `get_feeding` | `from`、`to` | 子どもごとに、授乳・ミルク・搾乳の記録（時刻・種類・ml・左右の分）と日ごとの集計 |
+| `get_growth` | `metric`（`weight` / `height` / `head` / `chest` / `temperature`） | 子どもごとに、測定値の推移（新しい順に最大100件） |
+| `get_timeline` | `from`、`to`、`types?`（ぴよログの種類） | 子どもごとに、記録の一覧（古い順、最大200件） |
+| `search_memo` | `query` | メモに `query` を含む記録（新しい順に最大50件）。`share_memo_with_ai` が OFF なら、検索せずにその旨を返す |
+| `get_feed_status` | — | 子どもごとの最終取得時刻とアラート（5.2.1 の `alertsFor`） |
+
+- 期間は最大31日。`from > to` や範囲外は、ツールの結果をエラー（`is_error`）にして理由を返す（Claude が直して呼び直せるように）
+- 時刻はすべて JST の ISO 文字列（例 `2026-11-06T09:30+09:00`）。日付は JST の `YYYY-MM-DD`
+- 削除済みの記録は返さない。`share_memo_with_ai` が OFF のときは、どのツールも `memo` を返さない
+- 子どもが複数いても、ツールは全員分を返す（名前で区別する）。子どもの名前は表示名だけを渡す
+- Anthropic の `tools` 定義は zod から `z.toJSONSchema()` で作る。並び順は固定（キャッシュのため）
+
 ### 6.1 ツール
 
 ツールは `domain/` の関数として、zod で入出力を定義する。tools 定義は `z.toJSONSchema()` で生成する。
