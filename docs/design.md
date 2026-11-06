@@ -748,6 +748,25 @@ create table app.settings (
 - システムプロンプト（`chat/prompt.ts`）は 6.4 の要点に加えて、日本語で、Markdown を使わず短い段落と「・」の箇条書きで答えること、時刻は JST で扱うこと、ツールで調べてから答えること
 - 発言の長さは2000文字まで
 
+#### 6.0.4 チャットの API と画面（M3）
+
+- 設定（`portal/config.ts` に追加）：`ANTHROPIC_API_KEY`（無ければチャットは「準備中」と表示し、他の画面は動く）、`MODEL_DAILY`・`MODEL_CONSULT`（省略時は 6.0.3 の既定）。`ANTHROPIC_BASE_URL` は SDK がそのまま読む（テストで偽のサーバーに向けるため）
+- `POST /api/chat`：`{ conversationId: number | null, text, preset?: 'consult' }`（JSON）。返すのは `text/event-stream`（`event: <type>` と `data: <JSON>`）
+  - API キーが無ければ 503。本文の検証に失敗したら 400
+  - 会話が他人のもの・存在しないときは `error` イベント（「会話が見つかりません」）
+  - Anthropic の API のエラーは `error` イベント（「Claude に接続できませんでした。しばらくしてからお試しください」）で、ログにはステータスとエラーの種類だけを出す
+  - ブラウザとの接続が切れても、ループは最後まで動かして保存する（履歴を中途半端にしない）
+- 画面：
+  - `/chat`：新しい会話。プリセットのボタン（「今日のまとめ」「今週の睡眠」「相談する」）と入力欄。下に自分の会話の一覧（新しい順）
+  - `/chat/[id]`：その会話の続き。保存した履歴を表示する（user は発言だけ。tool_result の user メッセージは出さない。assistant はテキストだけを出し、ツールを使ったところは「◯◯を調べました」と小さく出す）
+  - 新しい会話で `meta` を受け取ったら、URL を `/chat/[id]` に置き換える
+  - 「相談する」は、次の発言を相談用のモデルで送る（`preset: 'consult'`）。画面にモデル名は出さない
+  - 返事は届いた分から表示する。送信中は入力欄を無効にする
+  - 表示は Svelte の通常の補間だけ（`{@html}` は使わない）。改行は CSS（`white-space: pre-wrap`）で出す
+- 共通のヘッダー（ホーム・チャットの切り替え、表示名、ログアウト）を `src/lib/components/AppHeader.svelte` にし、ホームとチャットで使う
+- SSE の組み立てと読み取りは `src/lib/sse.ts`（サーバーとブラウザの両方で使う）。単体テストを書く
+- 動作の確認は、SDK の向き先（`ANTHROPIC_BASE_URL`）を Anthropic の形式で返す偽のサーバーにして、`node build` に対して行う
+
 ### 6.1 ツール
 
 ツールは `domain/` の関数として、zod で入出力を定義する。tools 定義は `z.toJSONSchema()` で生成する。
