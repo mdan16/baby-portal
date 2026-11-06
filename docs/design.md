@@ -767,6 +767,14 @@ create table app.settings (
 - SSE の組み立てと読み取りは `src/lib/sse.ts`（サーバーとブラウザの両方で使う）。単体テストを書く
 - 動作の確認は、SDK の向き先（`ANTHROPIC_BASE_URL`）を Anthropic の形式で返す偽のサーバーにして、`node build` に対して行う
 
+#### 6.0.5 設定画面（M3）
+
+- `/settings`（共通のヘッダーに「設定」を足す）。夫婦のどちらも同じ設定を見て変えられる
+- 「記録のメモを Claude に渡す」：`app.settings.share_memo_with_ai` の ON / OFF。フォームの POST（SvelteKit の form action）で保存し、`updated_by` に押した人を残す。説明文に「メモは Anthropic に送られます」と書く
+- 今月の利用額：`api_usage` の JST の今月の `cost_usd` の合計を、ドルと概算の円（1ドル＝150円。画面に「概算」と書く）で出す。上限は Anthropic Console で設定することも書く
+- 自分のパスキーの一覧（端末名・登録日・最終利用日）。無効化は M3 では作らない（必要なら CLI で `revoked_at` を入れる）
+- 集計は `src/lib/server/domain/read/settings.ts`（`monthlyCost(sql, now)`、`ownPasskeys(sql, userId)`）。実物の DB でテストする
+
 ### 6.1 ツール
 
 ツールは `domain/` の関数として、zod で入出力を定義する。tools 定義は `z.toJSONSchema()` で生成する。
