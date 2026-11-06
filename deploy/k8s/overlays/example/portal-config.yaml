@@ -7,4 +7,4 @@ metadata:
     app.kubernetes.io/name: portal
     app.kubernetes.io/part-of: baby-portal
 data:
-  PORTAL_ORIGIN: https://portal.REPLACE_WITH_TAILNET.ts.net
+  PORTAL_ORIGIN: https://baby-portal.REPLACE_WITH_TAILNET.ts.net

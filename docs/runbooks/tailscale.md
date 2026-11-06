@@ -1,6 +1,6 @@
 # Tailscale Operator の導入と portal の公開（M2）
 
-portal を tailnet の中だけに `https://portal.<tailnet>.ts.net` として出す。設計は [design.md](../design.md) 7.3 / 7.3.1。
+portal を tailnet の中だけに `https://baby-portal.<tailnet>.ts.net` として出す。設計は [design.md](../design.md) 7.3 / 7.3.1。
 
 Tailscale の手順は公式の「Install the Tailscale Kubernetes Operator」（2026-06 時点）に沿っている。画面の名前などが変わっていたら公式を優先する：https://tailscale.com/kb/1236/kubernetes-operator
 
@@ -55,9 +55,9 @@ kubectl -n tailscale get pods
 
 ```sh
 sed -i '' 's/REPLACE_WITH_TAILNET/<tailnet 名の xxxx の部分>/' deploy/k8s/overlays/home/portal-config.yaml
-grep PORTAL_ORIGIN deploy/k8s/overlays/home/portal-config.yaml   # https://portal.xxxx.ts.net
+grep PORTAL_ORIGIN deploy/k8s/overlays/home/portal-config.yaml   # https://baby-portal.xxxx.ts.net
 PLATFORM=linux/amd64 scripts/deploy.sh
-kubectl -n baby-portal get ingress portal        # ADDRESS に portal.xxxx.ts.net が出る（数分かかる）
+kubectl -n baby-portal get ingress portal        # ADDRESS に baby-portal.xxxx.ts.net が出る（数分かかる）
 kubectl get pods -A | grep -i portal         # portal 用のプロキシの Pod（名前に portal を含む）が tailscale の Namespace にあること
 ```
 
@@ -68,7 +68,7 @@ kubectl get pods -A | grep -i portal         # portal 用のプロキシの Pod�
 ```sh
 scripts/kcli.sh user add --name papa --display-name パパ
 scripts/kcli.sh user add --name mama --display-name ママ
-scripts/kcli.sh invite --user papa    # https://portal.xxxx.ts.net/auth/invite/... が出る（24時間、1回限り）
+scripts/kcli.sh invite --user papa    # https://baby-portal.xxxx.ts.net/auth/invite/... が出る（24時間、1回限り）
 scripts/kcli.sh invite --user mama
 ```
 
@@ -76,7 +76,7 @@ scripts/kcli.sh invite --user mama
 
 ## 6. 確かめる（M2 の完了条件）
 
-- [ ] iPhone・iPad・Mac で、Tailscale を ON にして `https://portal.xxxx.ts.net` を開くと、ログイン画面が出る
+- [ ] iPhone・iPad・Mac で、Tailscale を ON にして `https://baby-portal.xxxx.ts.net` を開くと、ログイン画面が出る
 - [ ] 招待からパスキーを登録すると、ホーム画面が出る。ログアウト → 「パスキーでログイン」で戻れる
 - [ ] iPhone の Safari で「ホーム画面に追加」して、全画面で開ける
 - [ ] iPad で「画面を消さない」を ON にすると、画面が消えない（iPadOS の自動ロックも「なし」にしておく）

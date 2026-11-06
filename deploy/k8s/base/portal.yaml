@@ -100,4 +100,4 @@ spec:
         name: http
   tls:
     - hosts:
-        - portal # → https://portal.<tailnet>.ts.net
+        - baby-portal # → https://baby-portal.<tailnet>.ts.net（パスキーの RP ID になるので変えない）
