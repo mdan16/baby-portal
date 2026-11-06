@@ -62,7 +62,7 @@
 |---|---|---|---|
 | 1 | チャットのテーブル（conversations・messages・api_usage・settings） | 完了 | `drizzle/0007`・`0008`。`test/app-schema.test.ts`（会話は題名と区分だけ更新、メッセージと利用量は追記だけ、メモは既定で渡さない）。`npm test` 122件 |
 | 2 | 読み取りツール（piyolog） | 完了 | `src/lib/server/domain/read/tools.ts`、`domain/time.ts`。`test/chat-tools.test.ts`（7つのツールの出力、JST、削除済みを返さない、メモは設定が ON のときだけ、LIKE の特殊文字、期間の上限と入力の誤りを Claude に返す）。`npm test` 131件 |
-| 3 | チャットのループ（モデルの振り分け・キャッシュ・利用量） | 未着手 | |
+| 3 | チャットのループ（モデルの振り分け・キャッシュ・利用量） | 設計済 | design.md 6.0.3 |
 | 4 | チャットの API（SSE）と画面 | 未着手 | |
 | 5 | 設定画面（メモを渡すか・今月の利用額） | 未着手 | |
 | 6 | K8s（API キーの Secret・外向き 443） | 未着手 | |

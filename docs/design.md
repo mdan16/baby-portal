@@ -723,6 +723,31 @@ create table app.settings (
 - 子どもが複数いても、ツールは全員分を返す（名前で区別する）。子どもの名前は表示名だけを渡す
 - Anthropic の `tools` 定義は zod から `z.toJSONSchema()` で作る。並び順は固定（キャッシュのため）
 
+#### 6.0.3 チャットのループ（M3）
+
+`src/lib/server/chat/`。`runTurn(deps, input, emit)` が1回の発言を処理する。Anthropic の呼び出しは `deps.stream(params, onText)`（本番は SDK、テストは台本どおりに返す偽物）にして、ループ全体をテストする。
+
+- SDK：`@anthropic-ai/sdk` 1.6 の `client.beta.messages.stream()` ＋ `finalMessage()`（2026-11 に claude-api スキルで確認）
+- モデルと設定（環境変数で上書きできる）：
+  - 日常：`MODEL_DAILY=claude-haiku-5-5`、`output_config.effort: 'low'`
+  - 相談：`MODEL_CONSULT=claude-sonnet-5-5`、`effort: 'medium'`。拒否されたときのサーバー側の振り替え（`fallbacks: 'default'`、beta `server-side-fallback-2026-07-01`）を付ける。Haiku には付けない（Haiku 5.5 は振り替えに対応していない）
+  - thinking は指定しない（どちらのモデルも adaptive が既定で、無効にはできない）。thinking ブロックは表示しないが、content のまま保存して次の呼び出しにそのまま渡す
+  - `max_tokens: 16000`。`tool_choice` は既定（auto）。強制はしない（Sonnet 5.5 では 400）
+- 1回の発言の流れ：
+  1. 区分を決める（6.3）。会話が無ければ作る（題名は発言の先頭30文字）。他人の会話なら 404
+  2. user のメッセージを保存する。content は `[{送信日時（JST）}, {発言}]` の2ブロック（日時を system に入れるとキャッシュが効かないため）
+  3. 最大8回：Claude を呼ぶ → テキストの増分を `text` で送る → 利用量を `api_usage` に記録 → `stop_reason` で分ける
+     - `tool_use`：入力を zod で検証してツールを実行し（`tool` で「◯◯を調べています」を送る）、assistant のメッセージと tool_result の user メッセージを**1トランザクションで**保存する（tool_use だけが残って次の呼び出しが 400 にならないように）。続けて呼ぶ
+     - `max_tokens` で tool_use を含む：入力が途中で切れているので実行しない。エラーにする
+     - `refusal`：「この内容にはお答えできません」と送る。content が空でなければ保存する
+     - それ以外（`end_turn` など）：assistant を保存して終わる
+  4. 8回で終わらなければ、エラーとして「うまくまとまりませんでした」と送る
+- キャッシュ：tools（並びは固定）と system の最後のブロックに `cache_control`、会話の部分はリクエストの最上位の `cache_control`（自動）。system には日時など毎回変わるものを入れない
+- 利用量：`usage` の `input_tokens`・`output_tokens`・`cache_read_input_tokens`・`cache_creation_input_tokens` を、実際に答えたモデル（`message.model`）の単価で `cost_usd` にする。単価は `chat/pricing.ts`（2026-10 時点。Haiku 5.5：入力 $0.10 / 出力 $0.50、Sonnet 5.5：$2 / $10、キャッシュ読み取りは入力の 0.1 倍、書き込みは 1.25 倍。表に無いモデルは Sonnet の単価で数える）
+- SSE のイベント：`meta`（会話 ID）、`text`、`tool`、`done`、`error`。エラーの文言は利用者向けの短いものだけにし、詳細（ステータスなど）はログに出す。API キーや会話の本文はログに出さない
+- システムプロンプト（`chat/prompt.ts`）は 6.4 の要点に加えて、日本語で、Markdown を使わず短い段落と「・」の箇条書きで答えること、時刻は JST で扱うこと、ツールで調べてから答えること
+- 発言の長さは2000文字まで
+
 ### 6.1 ツール
 
 ツールは `domain/` の関数として、zod で入出力を定義する。tools 定義は `z.toJSONSchema()` で生成する。
