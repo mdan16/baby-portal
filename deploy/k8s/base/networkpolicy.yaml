@@ -126,7 +126,7 @@ spec:
         - port: 443
           protocol: TCP
 ---
-# baby-portal：Tailscale のプロキシからだけ受ける。外へは DNS と postgres だけ（Claude API は M3 で足す）
+# baby-portal：Tailscale のプロキシからだけ受ける。外へは DNS、postgres、外向き 443（Claude API）
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -161,4 +161,11 @@ spec:
               app.kubernetes.io/name: postgres
       ports:
         - port: 5432
+          protocol: TCP
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
+      ports:
+        - port: 443
           protocol: TCP

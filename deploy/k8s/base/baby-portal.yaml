@@ -62,6 +62,13 @@ spec:
                   key: PORTAL_PASSWORD
             - name: DATABASE_URL
               value: postgres://portal:$(PORTAL_PASSWORD)@postgres:5432/babyportal
+            # 無ければチャットだけが「準備中」になる（docs/design.md 6.0.6）
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: anthropic
+                  key: api_key
+                  optional: true
           readinessProbe:
             httpGet:
               path: /healthz

@@ -65,8 +65,8 @@
 | 3 | チャットのループ（モデルの振り分け・キャッシュ・利用量） | 完了 | `src/lib/server/chat/`（loop・store・router・pricing・prompt）。`test/chat-loop.test.ts`（台本どおりに返す偽の Claude で：ツール→回答、履歴と利用量の保存、thinking を含む履歴をそのまま渡す、相談用への切り替えと維持、振り替えは Sonnet だけ、ツールの入力の誤り、メモの設定、拒否、max_tokens で切れた tool_use を保存しない、8回の上限、他人の会話、文字数）。`npm test` 143件。eager_input_streaming は入力が短いので付けない（コメントに理由） |
 | 4 | チャットの API（SSE）と画面 | 完了 | `src/routes/api/chat/`、`src/routes/chat/`、`src/lib/components/chat/ChatView.svelte`、`AppHeader.svelte`、`src/lib/sse.ts`、`chat/view.ts`、`portal/claude.ts`。テスト：`sse`・`chat-view`・`portal-healthz`（API キーとモデルの設定）。`npm test` 145件。`node build` の SDK の向き先を Anthropic の形式で返す偽のサーバーにして E2E：tool_use → 回答が SSE で届く、症状の語で Sonnet＋振り替えの beta ヘッダー＋`fallbacks: default` に切り替わって維持、履歴の保存と再表示（送信日時は出さない）、他人の会話は error / 404、不正な本文は 400、利用量の記録。サーバー側の描画で履歴が出ないのを見つけて直した（ヘッドレスの Chrome で確認） |
 | 5 | 設定画面（メモを渡すか・今月の利用額） | 完了 | `src/routes/settings/`、`domain/read/settings.ts`、ヘッダーに「設定」。`test/settings.test.ts`（JST の月の境界、portal ロールで切り替えて押した人を残す、自分の有効なパスキーだけ）。`npm test` 148件。`node build` で ON への切り替えが 200、他サイトからのフォーム POST は 403 で設定が変わらないこと、画面をヘッドレスの Chrome で確認 |
-| 6 | K8s（API キーの Secret・外向き 443） | 設計済 | design.md 6.0.6 |
-| 7 | 実際の Claude での確認 | 未着手 | API キーと月の上限が必要（ユーザー作業） |
+| 6 | K8s（API キーの Secret・外向き 443） | 完了 | Deployment に `ANTHROPIC_API_KEY`（Secret `anthropic`、optional）、NetworkPolicy `baby-portal` に外向き 443、`secrets.example.yaml` に雛形。kubeconform 15リソース。手順は [runbooks/chat-setup.md](runbooks/chat-setup.md) |
+| 7 | 実際の Claude での確認 | 未着手 | ユーザー作業：[runbooks/chat-setup.md](runbooks/chat-setup.md) の 1〜4 |
 
 ## M4・M6
 
