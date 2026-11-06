@@ -56,6 +56,18 @@
 | 1 | バックアップ（system_status、イメージ、CronJob、ホームのアラート、リストアの確認スクリプト） | 完了 | `drizzle/0005`・`0006`、`docker/backup/`、`deploy/k8s/base/backup.yaml`、`scripts/restore-test.sh`。テスト：`app-schema`（backup だけが system_status を書ける）、`home-alerts`・`home-data`（バックアップのアラート）、`npm test` 90件。ローカルで E2E：一時DBに backup ロールで接続 → ローカルの restic リポジトリへ（日曜・1日の prune と check も）→ system_status が ok、パスワード違いで `failed at restic_init` → `restore-test.sh` で件数が一致し、コンテナが残らない。kubeconform 10リソース |
 | 2 | 本番での確認（S3 に上がる、別環境に戻せる） | 未着手 | 手順は [runbooks/backup-setup.md](runbooks/backup-setup.md)（AWS の準備はユーザー作業） |
 
-## M3・M4・M6
+## M3 チャット（読み取りツールのみ）
+
+| # | 単位 | 状態 | メモ |
+|---|---|---|---|
+| 1 | チャットのテーブル（conversations・messages・api_usage・settings） | 設計済 | design.md 6.0.1 |
+| 2 | 読み取りツール（piyolog） | 未着手 | |
+| 3 | チャットのループ（モデルの振り分け・キャッシュ・利用量） | 未着手 | |
+| 4 | チャットの API（SSE）と画面 | 未着手 | |
+| 5 | 設定画面（メモを渡すか・今月の利用額） | 未着手 | |
+| 6 | K8s（API キーの Secret・外向き 443） | 未着手 | |
+| 7 | 実際の Claude での確認 | 未着手 | API キーと月の上限が必要（ユーザー作業） |
+
+## M4・M6
 
 未着手。

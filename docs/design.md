@@ -653,6 +653,56 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 
 ## 6. チャット
 
+### 6.0 M3 で作るもの
+
+M3 は読み取りのツールだけ。`get_health_profile`・`search_history` の health 部分・`propose_*` は、health のテーブルを作る M4 で足す。
+
+#### 6.0.1 チャットのテーブル（M3）
+
+```sql
+create table app.conversations (
+  id          bigserial primary key,
+  user_id     smallint not null references app.users,   -- 会話は各自のもの。他人の会話は読めない（クエリで user_id を必ず絞る）
+  title       text not null,                            -- 最初の発言の先頭30文字
+  model_tier  text not null default 'daily',            -- daily | consult。一度 consult になったら戻さない
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index on app.conversations (user_id, updated_at desc);
+create table app.messages (
+  id              bigserial primary key,
+  conversation_id bigint not null references app.conversations,
+  seq             int not null,                         -- 会話の中の順番（0 から）
+  role            text not null,                        -- user | assistant（M4 で event を足す）
+  content         jsonb not null,                       -- Anthropic の content ブロックの配列そのもの（thinking・tool_use・tool_result も含む）
+  model           text,                                 -- assistant のとき、実際に答えたモデル
+  created_at      timestamptz not null default now(),
+  unique (conversation_id, seq)
+);
+create table app.api_usage (
+  id                 bigserial primary key,
+  at                 timestamptz not null default now(),
+  user_id            smallint not null references app.users,
+  conversation_id    bigint references app.conversations,
+  model              text not null,
+  input_tokens       int not null,
+  output_tokens      int not null,
+  cache_read_tokens  int not null default 0,
+  cache_write_tokens int not null default 0,
+  cost_usd           numeric(12, 6) not null
+);
+create index on app.api_usage (at);
+create table app.settings (
+  key        text primary key,                          -- share_memo_with_ai など
+  value      jsonb not null,
+  updated_by smallint references app.users,
+  updated_at timestamptz not null default now()
+);
+```
+
+- 権限：portal は既定どおり SELECT / INSERT / UPDATE。ただし `messages` と `api_usage` は追記だけ（UPDATE を外す）。履歴を書き換えない（Claude の thinking ブロックは書き換えた履歴では無効になるため、会話は追記だけにする）
+- `settings` の初期値はマイグレーションで入れる：`share_memo_with_ai = false`（メモには個人情報が入りうるので、設定画面で ON にするまで Claude に渡さない）
+
 ### 6.1 ツール
 
 ツールは `domain/` の関数として、zod で入出力を定義する。tools 定義は `z.toJSONSchema()` で生成する。
