@@ -99,4 +99,4 @@
 
 - ユーザーの指定。URL は `https://baby-portal.<tailnet>.ts.net`（当初は `portal`）。tailnet の中で、何のポータルかが名前で分かるようにする
 - パスキーの RP ID はこのホスト名になるので、後から変えると登録済みのパスキーが使えなくなる。変更したのは初回のデプロイ前で、登録済みのパスキーはない
-- K8s の中のリソース名（Deployment・Service・Ingress の `portal`）とロール名は変えない
+- K8s の中の名前とラベル（Deployment・Service・Ingress・ConfigMap・NetworkPolicy、`app.kubernetes.io/name`）も `baby-portal` にそろえる（ユーザーの指定）。DB のロール名 `portal`、環境変数名 `PORTAL_*`、コードの `src/lib/server/portal/` は K8s の名前ではないので変えない

@@ -758,16 +758,16 @@ Claude → propose_*（tool_use）
 
 #### 7.3.1 portal のマニフェスト（M2）
 
-- `deploy/k8s/base/portal.yaml`：
-  - Deployment `portal`（replicas 1）：`node build`、`PORT=3000`。`DATABASE_URL=postgres://portal:$(PORTAL_PASSWORD)@postgres:5432/babyportal`。`PORTAL_ORIGIN` は ConfigMap `portal` から
+- `deploy/k8s/base/baby-portal.yaml`（K8s の名前とラベル `app.kubernetes.io/name` はすべて `baby-portal`。DB のロール名と環境変数名は `portal` のまま）：
+  - Deployment `baby-portal`（replicas 1）：`node build`、`PORT=3000`。`DATABASE_URL=postgres://portal:$(PORTAL_PASSWORD)@postgres:5432/babyportal`。`PORTAL_ORIGIN` は ConfigMap `baby-portal` から
   - `HOST_HEADER=x-forwarded-host`、`PROTOCOL_HEADER=x-forwarded-proto`：adapter-node はこれでリクエストの origin を決め、SvelteKit の CSRF の検査はそれとブラウザの `Origin` を比べる。Tailscale のプロキシが TLS を終端して HTTP で転送しても、`https://baby-portal.<tailnet>.ts.net` として扱われる。ヘッダーが無ければ Host ヘッダーと `https` になる。portal に届くのは Tailscale のプロキシからだけ（NetworkPolicy）なので、このヘッダーを信用してよい
   - liveness / readiness は `GET /healthz`。requests 100m/256Mi、limits 1Gi。`runAsNonRoot`（1000）、`readOnlyRootFilesystem`
-  - Service `portal`（ClusterIP、80 → 3000）
-  - Ingress `portal`：`ingressClassName: tailscale`、`defaultBackend` は Service `portal`、`tls.hosts: [baby-portal]`（tailnet 上の名前。K8s の中のリソース名は `portal` のまま）
-- ConfigMap `portal`（`PORTAL_ORIGIN`）は overlay に置く。tailnet 名を含むので、`overlays/example` は `REPLACE_WITH_PORTAL_ORIGIN`、実際の値は gitignore した `overlays/home` にだけ書く
-- NetworkPolicy `portal`：ingress は Namespace `tailscale`（Operator とプロキシの Namespace）の Pod から 3000 番だけ。egress は DNS と postgres だけ（Claude API への 443 は M3 で足す）
-- `deploy.sh`：最後に `kubectl rollout status deployment/portal` を待つ
-- `scripts/kcli.sh`：ConfigMap `portal` の `PORTAL_ORIGIN` を CLI に渡す（`invite` が URL を表示するため）
+  - Service `baby-portal`（ClusterIP、80 → 3000）
+  - Ingress `baby-portal`：`ingressClassName: tailscale`、`defaultBackend` は Service `baby-portal`、`tls.hosts: [baby-portal]`（tailnet 上の名前）
+- ConfigMap `baby-portal`（`PORTAL_ORIGIN`）は overlay の `baby-portal-config.yaml` に置く。tailnet 名を含むので、`overlays/example` は `REPLACE_WITH_PORTAL_ORIGIN`、実際の値は gitignore した `overlays/home` にだけ書く
+- NetworkPolicy `baby-portal`：ingress は Namespace `tailscale`（Operator とプロキシの Namespace）の Pod から 3000 番だけ。egress は DNS と postgres だけ（Claude API への 443 は M3 で足す）
+- `deploy.sh`：最後に `kubectl rollout status deployment/baby-portal` を待つ
+- `scripts/kcli.sh`：ConfigMap `baby-portal` の `PORTAL_ORIGIN` を CLI に渡す（`invite` が URL を表示するため）
 - Operator の導入と ACL は [runbooks/tailscale.md](runbooks/tailscale.md)。Operator は Helm で入れ、このリポジトリのマニフェストには含めない
 
 ### 7.4 NetworkPolicy（CNI）
@@ -823,7 +823,7 @@ scripts/
   kcli.sh                 使い捨ての Pod で CLI を実行する
 ```
 
-- ラベル：`app.kubernetes.io/name`（postgres / migrate / poller / cli / portal / backup）と `app.kubernetes.io/part-of: baby-portal`。NetworkPolicy はこのラベルで選ぶ
+- ラベル：`app.kubernetes.io/name`（postgres / migrate / poller / cli / baby-portal / backup）と `app.kubernetes.io/part-of: baby-portal`。NetworkPolicy はこのラベルで選ぶ
 - **Namespace 全体の default-deny は置かない**（これから作る Pod ごとに必要な通信を明示するため。Namespace は `baby-portal` 専用）。NetworkPolicy は自分の Pod だけを `podSelector` で選び、選ばれた Pod だけが制限される
 - 接続文字列は Pod の env で組み立てる：`DATABASE_URL=postgres://poller:$(POLLER_PASSWORD)@postgres:5432/babyportal`（Kubernetes の `$(VAR)` 展開）
 - イメージ：GitHub Container Registry（`ghcr.io/mdan16/baby-portal:<git の短いハッシュ>`）。パッケージは**非公開**にする
