@@ -38,7 +38,7 @@ ls "$dir/work/dump"
 
 ## 3. 本番に戻す場合
 
-1. portal と poller を止める：`kubectl scale deploy/portal --replicas=0`、`kubectl patch cronjob poller -p '{"spec":{"suspend":true}}'`
+1. portal と poller を止める：`kubectl scale deploy/baby-portal --replicas=0`、`kubectl patch cronjob poller -p '{"spec":{"suspend":true}}'`
 2. 既存のDBを別名に変える（消さない）：`alter database babyportal rename to babyportal_broken_<日付>`
 3. 本番の postgres に流し込む：`kubectl cp` で2つのファイルを `postgres-0` に置き、`psql -f globals.sql`（既にあるロールのエラーは無視してよい）→ `createdb -O app_owner babyportal` → `pg_restore -d babyportal`。続けて migrate Job を流し、ロールのパスワードを Secret の値に設定し直す
 4. migrate Job → portal → poller の順に戻す

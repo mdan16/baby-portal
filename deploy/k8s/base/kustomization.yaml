@@ -8,5 +8,5 @@ resources:
   - migrate.yaml
   - poller.yaml
   - backup.yaml
-  - portal.yaml
+  - baby-portal.yaml
   - networkpolicy.yaml

@@ -51,17 +51,17 @@ kubectl -n tailscale get pods
 
 ## 4. portal の設定を書いてデプロイする
 
-`deploy/k8s/overlays/home/portal-config.yaml`（gitignore。コミットしない）の `REPLACE_WITH_TAILNET` を、1 で控えた tailnet 名にする。
+`deploy/k8s/overlays/home/baby-portal-config.yaml`（gitignore。コミットしない）の `REPLACE_WITH_TAILNET` を、1 で控えた tailnet 名にする。
 
 ```sh
-sed -i '' 's/REPLACE_WITH_TAILNET/<tailnet 名の xxxx の部分>/' deploy/k8s/overlays/home/portal-config.yaml
-grep PORTAL_ORIGIN deploy/k8s/overlays/home/portal-config.yaml   # https://baby-portal.xxxx.ts.net
+sed -i '' 's/REPLACE_WITH_TAILNET/<tailnet 名の xxxx の部分>/' deploy/k8s/overlays/home/baby-portal-config.yaml
+grep PORTAL_ORIGIN deploy/k8s/overlays/home/baby-portal-config.yaml   # https://baby-portal.xxxx.ts.net
 PLATFORM=linux/amd64 scripts/deploy.sh
-kubectl -n baby-portal get ingress portal        # ADDRESS に baby-portal.xxxx.ts.net が出る（数分かかる）
+kubectl -n baby-portal get ingress baby-portal        # ADDRESS に baby-portal.xxxx.ts.net が出る（数分かかる）
 kubectl get pods -A | grep -i portal         # portal 用のプロキシの Pod（名前に portal を含む）が tailscale の Namespace にあること
 ```
 
-プロキシの Pod が `tailscale` 以外の Namespace にいたら、`deploy/k8s/base/networkpolicy.yaml` の portal の ingress をその Namespace に合わせる。
+プロキシの Pod が `tailscale` 以外の Namespace にいたら、`deploy/k8s/base/networkpolicy.yaml` の baby-portal の ingress をその Namespace に合わせる。
 
 ## 5. ユーザーを作って招待する
 
@@ -89,6 +89,6 @@ scripts/kcli.sh invite --user mama
 |---|---|
 | Ingress の ADDRESS が出ない | `kubectl -n tailscale logs deploy/operator`。HTTPS Certificates と ACL の tagOwners |
 | 開けない（タイムアウト） | ACL の grants、端末の Tailscale が ON か、NetworkPolicy の Namespace（4 の最後） |
-| ログイン・登録で「うまくいきませんでした」、ログに `Cross-site POST form submissions are forbidden` | プロキシが元のホスト名を渡していない。`kubectl -n baby-portal logs deploy/portal` を見て、`deploy/k8s/base/portal.yaml` の `HOST_HEADER` / `PROTOCOL_HEADER` を外して試す（Host ヘッダーがそのまま届く場合はそれで動く） |
+| ログイン・登録で「うまくいきませんでした」、ログに `Cross-site POST form submissions are forbidden` | プロキシが元のホスト名を渡していない。`kubectl -n baby-portal logs deploy/baby-portal` を見て、`deploy/k8s/base/baby-portal.yaml` の `HOST_HEADER` / `PROTOCOL_HEADER` を外して試す（Host ヘッダーがそのまま届く場合はそれで動く） |
 | 登録で `verification_failed` | `PORTAL_ORIGIN` が実際の URL と完全に同じか（`https://`、末尾の `/` なし） |
 | 招待の画面で「使えません」 | 期限（24時間）切れか使用済み。`kcli.sh invite` でもう一度発行する |

@@ -2,9 +2,9 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: portal
+  name: baby-portal
   labels:
-    app.kubernetes.io/name: portal
+    app.kubernetes.io/name: baby-portal
     app.kubernetes.io/part-of: baby-portal
 data:
   PORTAL_ORIGIN: https://baby-portal.REPLACE_WITH_TAILNET.ts.net
