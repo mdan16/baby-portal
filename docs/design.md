@@ -59,7 +59,7 @@ docker/backup/        Dockerfile, backup.sh, prune.sh
 docker/dev/           ローカル開発用のイメージ（compose.yaml）
 compose.yaml          ローカルで DB とポータルを一度に起動（2.1.1）
 scripts/dev-db.sh     ローカル開発・テスト用の postgres:18 を起動（podman / docker）
-scripts/dev-setup.ts  compose の初期化（マイグレーション・開発用ユーザー・招待）
+scripts/dev-setup.ts  compose の初期化（マイグレーション・開発用ユーザー・招待・子どもの登録）
 test/fixtures/feed/   フィードJSONのフィクスチャ
 test/helpers/         テストごとの一時DB作成、偽feedサーバー
 ```
@@ -92,13 +92,19 @@ test/helpers/         テストごとの一時DB作成、偽feedサーバー
 |---|---|---|
 | `db` | `postgres:18`。データは名前付きボリューム `db-data`（`/var/lib/postgresql`） | `127.0.0.1:55433` で公開する（`dev-db.sh` の 55432 とぶつけない） |
 | `setup` | 開発用イメージ。`scripts/dev-setup.ts` を一度だけ実行して終わる | `db` の healthcheck を待つ → マイグレーション（スーパーユーザーで接続。各ロールのパスワードは `dev`）→ ユーザー `dev`（表示名「開発」）が無ければ作る → `dev` にパスキーが無ければ招待の URL をログに出す。あれば「登録済み」と出す |
+| `poller` | 開発用イメージで poller を一定間隔で繰り返す | `setup` の正常終了を待つ。下の「ぴよログの取り込み」 |
 | `portal` | 開発用イメージで `npm run dev`（vite）を `0.0.0.0:5173` で待ち受ける | `setup` の正常終了を待つ。`portal` ロールで接続する（本番と同じ権限）。`127.0.0.1:5173` で公開する |
 
 - 開発用イメージ（`docker/dev/Dockerfile`）：`node:22-slim` に `npm ci` だけを入れる。ソースはリポジトリ全体をマウントし、`node_modules` と `.svelte-kit` は匿名ボリュームで隠す（ホストの macOS 用のネイティブモジュールを使わないため）。依存を変えたら `docker compose up --build -V` で作り直す
 - 変更の反映：コンテナにマウントしたソースはファイルの変更通知が届かないことがあるので、`DEV_WATCH_POLLING=1` のときだけ vite の監視をポーリング（500ms）にする。compose の `portal` だけが設定する
 - `PORTAL_ORIGIN` は `http://localhost:5173`（RP ID は `localhost`）。Cookie は `Secure` のままだが、Chrome などは `http://localhost` を安全な接続として扱う
 - チャット：`ANTHROPIC_API_KEY` をシェルか `.env`（gitignore 済み）で渡す。無ければ空になり、チャットは「準備中」になる
-- poller は含めない。ぴよログのデータが要るときは `docker compose run` で手で動かす
+- ぴよログの取り込み：`poller` サービスが poller を `DEV_POLL_INTERVAL_SEC`（既定 600 秒）ごとに実行する（`poller` ロールで接続）
+  - フィードの URL は `.env`（gitignore 済み）に `PIYOLOG_FEED_URL_<SLUG>=...` で書く。compose は `.env` を `setup` と `poller` に渡す（無くても起動できる）
+  - `setup` は `PIYOLOG_FEED_URL_<SLUG>` ごとに、子ども（slug は `<SLUG>` を小文字にし `_` を `-` にしたもの）が無ければ登録する。表示名は `DEV_CHILD_NAME_<SLUG>`、無ければ slug。既にいる子どもは変えない
+  - 本番の CronJob（2分ごと）と同じ URL を取りに行くので、ローカルは間隔を長めにして、ぴよログ側の負荷とレート制限を増やさないようにする
+  - 無料プランは `24h` だけなので、ローカルの DB に入るのは起動していた間の分だけ。それより前は本番の DB（バックアップ）にしか無い
+  - URL が無ければ子どもは登録されず、poller は「子どもがいない」と出して待つだけ
 - 片付け：`docker compose down`（データは残る）、`docker compose down -v`（データも消す。パスキーも消えるので、次の起動で招待が出直す）
 
 ## 3. データベース
