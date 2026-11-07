@@ -1,0 +1,75 @@
+# 進捗
+
+状態：`未着手` / `設計中` / `設計済` / `実装中` / `完了`
+
+## M0 要件・設計
+
+| 単位 | 状態 | メモ |
+|---|---|---|
+| 要件・設計・決定記録・runbook の骨組み | 完了 | `docs/` |
+| 開発ルール（コミット単位・進捗管理） | 完了 | `CLAUDE.md` |
+| ローカルの一括起動（compose） | 完了 | `compose.yaml`・`docker/dev/`・`scripts/dev-setup.ts`。podman compose で `up --build` → 招待の URL が出る → ソフトウェア認証器でパスキー登録・ホーム／チャット／設定が 200 → `down`・`up` で「登録済み」と出てデータが残る → ソースの変更がポーリングで反映される。`npm run check`、`npm test` 148件 |
+| compose でぴよログを取り込む | 完了 | `compose.yaml` の `poller`、`scripts/dev-setup.ts` の子どもの登録。`.env` に偽のフィード（フィクスチャを返す HTTP サーバー）の URL と表示名を書いて `up` → 子どもが登録され、poller が間隔ごとに取得（4件 inserted → 以降は変化なし）。`.env` が無くても起動し、poller は「子どもがいない」と出して待つ。`npm run check` |
+
+## M1 ポーラー＋PostgreSQL
+
+| # | 単位 | 状態 | メモ |
+|---|---|---|---|
+| 1 | プロジェクトの雛形とローカル環境 | 完了 | `npm run check`、`npm test`（PG18 の一時DBで疎通確認） |
+| 2 | DBスキーマ・ロール・マイグレーション | 完了 | `test/migrate.test.ts`（ロールごとの権限、再実行、パスワード設定） |
+| 3 | フィードの取得と解析 | 完了 | `test/piyolog-parse.test.ts`、`test/piyolog-client.test.ts`（偽feedサーバーで各ステータス、URLが漏れないこと） |
+| 4 | フィード同期（upsert・論理削除・バックオフ） | 完了 | `test/piyolog-sync.test.ts`（新規→編集→削除→復活、各エラーで events 不変、バックオフ、古いレスポンス、poller ロールで実行） |
+| 5 | 睡眠区間と日次集計のビュー | 完了 | `test/piyolog-views.test.ts`（全 status、JST 日付、日またぎの分割、未入力は null） |
+| 6 | ポーラーのエントリポイントと CLI | 完了 | `test/poller-cli.test.ts`（実プロセスで cli→poller、終了コード、ログにURLなし）、`npm run build`。`scripts/kcli.sh` は単位7で作る |
+| 7 | K8s マニフェスト（postgres・migrate・poller） | 完了 | イメージは GHCR（`ghcr.io/mdan16/baby-portal`、pull は `ghcr-pull`）。 kustomize の出力を kubeconform で検証（7リソース）。イメージをビルドし、コンテナから migrate → cli → poller（poller ロール）→ ビューまでをローカルDBで確認 |
+| 8 | PVC を Retain の StorageClass で新規作成（既存PVCが無かったため） | 完了 | overlay に `postgres-pvc.yaml`（10Gi）。kustomize の出力を kubeconform で検証（8リソース）。runbook の手順3・6を更新。実際に Bound するかはデプロイ時に確認 |
+| 9 | 自宅の基盤の情報をリポジトリから外す（overlay の雛形化、`docs/local/`） | 完了 | overlay を `overlays/example`（雛形）にし、`overlays/home` と `docs/local/` を gitignore。`deploy.sh` は overlay が無い・`REPLACE_WITH_` が残っていると止まる。履歴を書き換え、全コミットの中身とメッセージに固有名詞が無いことを `git grep` で確認 |
+| 10 | 授乳の秒数が小数で来る問題（実データでポーラーが落ちた） | 完了 | `leftTime` / `rightTime` を四捨五入して整数秒にする。`test/piyolog-parse.test.ts`・`test/piyolog-sync.test.ts` に小数秒のケースを追加（修正前は本番と同じ `invalid input syntax for type integer` で失敗することを確認）、`npm test`・`npm run check` |
+
+### 自宅クラスタへのデプロイ：完了（2026-11-05）
+
+手順は [runbooks/first-deploy.md](runbooks/first-deploy.md)。
+
+- [x] 1〜2. Mac の道具、ノードの準備（コンテナランタイムの設定を直して全 Pod が Running に戻った）
+- [x] 3. overlay の作成と StorageClass の確認。PVC `postgres-data` は Bound（10Gi）
+- [x] 4〜5. GHCR の PAT、age の鍵と暗号化した Secret（`secrets.enc.yaml`、`ghcr-pull.enc.yaml`。すべて `sops:` 付きで、値は `ENC[...]`）
+- [x] 6. `scripts/deploy.sh`（イメージ `cd2e71b`）
+- [x] 7. 子どもを登録。`feed status`：`last_success_at` 2026-11-05T09:22Z、`last_error_code` なし、36件。`daily_summary` に 11/4・11/5 が出る
+
+最初の数回は授乳の小数秒で poller が落ちた（単位10で修正）。フィードは24時間分あるので、欠けた記録はない。
+
+## M2 ホーム画面＋パスキー＋Tailscale
+
+| # | 単位 | 状態 | メモ |
+|---|---|---|---|
+| 1 | SvelteKit の導入 | 完了 | Kit 3.1 / Svelte 5 / adapter-node、TypeScript 6、Node 22.23.2（`.node-version`）。`npm run check`（svelte-check。M1 のコードとテストも対象になることを、わざと型エラーを入れて確認）、`npm test`（66件。`test/portal-healthz.test.ts` を追加）、`npm run build`（`build/` と `dist/`）。イメージで `node build` → `/healthz` が 200・`/` が表示、同じイメージで migrate → cli → poller が動くことをローカルDBで確認 |
+| 2 | app スキーマ（users・passkeys・sessions・invites・auth_challenges） | 完了 | `drizzle/0003`（テーブル）・`0004`（権限）。`test/app-schema.test.ts`（portal はユーザーと招待を作れない、パスキーは決まった列だけ更新できる、セッションとチャレンジは削除できる、招待を消すとチャレンジも消える）。`npm test` 73件、`npm run check` |
+| 4a | ホーム用のクエリ | 完了 | `domain/read/home.ts`・`alerts.ts`。`test/home-alerts.test.ts`（4.4 の各条件の境界：29/30分、6時間、3回連続、失効の10日前・当日、JST の日付）、`test/home-data.test.ts`（削除済み・未来の記録を使わない、memo を返さない、睡眠帯の切り詰めと睡眠中、今日の集計、子どもごとのアラート）。`npm test` 87件 |
+| 3 | パスキー認証 | 完了 | `src/lib/server/auth/`、`src/routes/auth/`、`hooks.server.ts`、CLI `user add` / `invite`。テスト：`test/auth.test.ts`（ソフトウェア認証器で登録・ログインをライブラリの検証まで通す。招待の1回限り・期限・無効ユーザー、別オリジン、チャレンジの期限と使い回し、カウンタの巻き戻し、UV なし、無効化したパスキー、セッションの延長と期限、ログアウト）、`test/portal-auth-cli.test.ts`、`test/portal-healthz.test.ts`。わざと UV の検証を外すとテストが落ちることを確認。`npm test` 115件。`node build` に対して E2E（未ログインは 303 / API は 401、招待 → 登録 → ログイン状態、招待の再利用は 400、ログアウト → ログイン、別オリジンは 400、他サイトからのフォーム POST は 403、ログにトークンが出ない）。見つけた不具合：drizzle を通した sql では Date を渡す生の SQL が失敗する（portal は postgres() を直接使うようにし、`test/db.test.ts` に根拠のテストを追加） |
+| 4b | ホーム画面 | 完了 | `src/routes/+page.*`、`src/lib/components/home/`、`src/lib/format.ts`、`src/lib/wake-lock.svelte.ts`。`test/format.test.ts`（経過時間・JST・月齢・ml）。`node build` にパスキーでログインして、実データ（睡眠中・失効前・バックアップ未実施）でホームが描画されることを確認。見た目は単位7で実機で確認する |
+| 5 | PWA | 完了 | `static/manifest.webmanifest`、`static/icons/`（`scripts/icons.sh` で SVG から作成）、`app.html` のメタ、`src/service-worker.ts`（静的ファイルだけ。型は `tsconfig.service-worker.json` で別に検査）。`node build` で manifest・アイコン・SW が未ログインでも取得でき、正しい Content-Type で返ることを確認。ヘッドレスの Chrome でホームを幅 600 / 1180 で撮って確認（目盛りの重なりを直した）。ホーム画面への追加は単位7で実機で確認する |
+| 6 | K8s（portal・Tailscale Ingress・NetworkPolicy） | 完了 | `deploy/k8s/base/baby-portal.yaml`、NetworkPolicy `baby-portal`、overlay の ConfigMap `baby-portal`（2026-11-06 に K8s の名前とラベルを portal から baby-portal に変更）（tailnet 名は overlays/home にだけ）、`deploy.sh` の rollout 待ち、`kcli.sh` に `PORTAL_ORIGIN`。kubeconform 15リソース。イメージを読み取り専用・portal ロールで動かし、プロキシと同じヘッダー（`X-Forwarded-Host` / `-Proto`、Host は Service 名）で同じ origin は 200、別 origin と http の origin は 403 を確認。`overlays/home` に `REPLACE_WITH_` が残っていると `deploy.sh` が止まることを確認。手順は [runbooks/tailscale.md](runbooks/tailscale.md) |
+| 7 | 実機での確認 | 実施中 | 2026-11-06：Tailscale 経由で開き、パスキーで登録・ログインできた（ユーザー1人、パスキー1つ）。ホーム画面への追加・全画面表示、iPad の「画面を消さない」、Tailscale を OFF にすると開けないこと、見た目を確認。残り：奥さんのユーザーの登録と、奥さんの端末からのログイン（M2 の完了条件「夫婦のスマホと iPad から」） |
+
+## M5 バックアップ＋リストア確認（M2 と並行）
+
+| # | 単位 | 状態 | メモ |
+|---|---|---|---|
+| 1 | バックアップ（system_status、イメージ、CronJob、ホームのアラート、リストアの確認スクリプト） | 完了 | `drizzle/0005`・`0006`、`docker/backup/`、`deploy/k8s/base/backup.yaml`、`scripts/restore-test.sh`。テスト：`app-schema`（backup だけが system_status を書ける）、`home-alerts`・`home-data`（バックアップのアラート）、`npm test` 90件。ローカルで E2E：一時DBに backup ロールで接続 → ローカルの restic リポジトリへ（日曜・1日の prune と check も）→ system_status が ok、パスワード違いで `failed at restic_init` → `restore-test.sh` で件数が一致し、コンテナが残らない。kubeconform 10リソース |
+| 2 | 本番での確認（S3 に上がる、別環境に戻せる） | 未着手 | 手順は [runbooks/backup-setup.md](runbooks/backup-setup.md)（AWS の準備はユーザー作業） |
+
+## M3 チャット（読み取りツールのみ）
+
+| # | 単位 | 状態 | メモ |
+|---|---|---|---|
+| 1 | チャットのテーブル（conversations・messages・api_usage・settings） | 完了 | `drizzle/0007`・`0008`。`test/app-schema.test.ts`（会話は題名と区分だけ更新、メッセージと利用量は追記だけ、メモは既定で渡さない）。`npm test` 122件 |
+| 2 | 読み取りツール（piyolog） | 完了 | `src/lib/server/domain/read/tools.ts`、`domain/time.ts`。`test/chat-tools.test.ts`（7つのツールの出力、JST、削除済みを返さない、メモは設定が ON のときだけ、LIKE の特殊文字、期間の上限と入力の誤りを Claude に返す）。`npm test` 131件 |
+| 3 | チャットのループ（モデルの振り分け・キャッシュ・利用量） | 完了 | `src/lib/server/chat/`（loop・store・router・pricing・prompt）。`test/chat-loop.test.ts`（台本どおりに返す偽の Claude で：ツール→回答、履歴と利用量の保存、thinking を含む履歴をそのまま渡す、相談用への切り替えと維持、振り替えは Sonnet だけ、ツールの入力の誤り、メモの設定、拒否、max_tokens で切れた tool_use を保存しない、8回の上限、他人の会話、文字数）。`npm test` 143件。eager_input_streaming は入力が短いので付けない（コメントに理由） |
+| 4 | チャットの API（SSE）と画面 | 完了 | `src/routes/api/chat/`、`src/routes/chat/`、`src/lib/components/chat/ChatView.svelte`、`AppHeader.svelte`、`src/lib/sse.ts`、`chat/view.ts`、`portal/claude.ts`。テスト：`sse`・`chat-view`・`portal-healthz`（API キーとモデルの設定）。`npm test` 145件。`node build` の SDK の向き先を Anthropic の形式で返す偽のサーバーにして E2E：tool_use → 回答が SSE で届く、症状の語で Sonnet＋振り替えの beta ヘッダー＋`fallbacks: default` に切り替わって維持、履歴の保存と再表示（送信日時は出さない）、他人の会話は error / 404、不正な本文は 400、利用量の記録。サーバー側の描画で履歴が出ないのを見つけて直した（ヘッドレスの Chrome で確認） |
+| 5 | 設定画面（メモを渡すか・今月の利用額） | 完了 | `src/routes/settings/`、`domain/read/settings.ts`、ヘッダーに「設定」。`test/settings.test.ts`（JST の月の境界、portal ロールで切り替えて押した人を残す、自分の有効なパスキーだけ）。`npm test` 148件。`node build` で ON への切り替えが 200、他サイトからのフォーム POST は 403 で設定が変わらないこと、画面をヘッドレスの Chrome で確認 |
+| 6 | K8s（API キーの Secret・外向き 443） | 完了 | Deployment に `ANTHROPIC_API_KEY`（Secret `anthropic`、optional）、NetworkPolicy `baby-portal` に外向き 443、`secrets.example.yaml` に雛形。kubeconform 15リソース。手順は [runbooks/chat-setup.md](runbooks/chat-setup.md) |
+| 7 | 実際の Claude での確認 | 未着手 | ユーザー作業：[runbooks/chat-setup.md](runbooks/chat-setup.md) の 1〜4 |
+
+## M4・M6
+
+未着手。

@@ -1,0 +1,110 @@
+# baby-portal（SvelteKit の portal）。入口は Tailscale の Ingress だけ（docs/design.md 7.3 / 7.3.1）
+apiVersion: v1
+kind: Service
+metadata:
+  name: baby-portal
+  labels:
+    app.kubernetes.io/name: baby-portal
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: baby-portal
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: baby-portal
+  labels:
+    app.kubernetes.io/name: baby-portal
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: baby-portal
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: baby-portal
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: baby-portal
+          image: baby-portal
+          command: ["node", "build"]
+          ports:
+            - containerPort: 3000
+              name: http
+          env:
+            - name: PORT
+              value: "3000"
+            # Tailscale のプロキシが TLS を終端するので、元の host と protocol はこのヘッダーから取る
+            - name: HOST_HEADER
+              value: x-forwarded-host
+            - name: PROTOCOL_HEADER
+              value: x-forwarded-proto
+            - name: PORTAL_ORIGIN
+              valueFrom:
+                configMapKeyRef:
+                  name: baby-portal
+                  key: PORTAL_ORIGIN
+            - name: PORTAL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-roles
+                  key: PORTAL_PASSWORD
+            - name: DATABASE_URL
+              value: postgres://portal:$(PORTAL_PASSWORD)@postgres:5432/babyportal
+            # 無ければチャットだけが「準備中」になる（docs/design.md 6.0.6）
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: anthropic
+                  key: api_key
+                  optional: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: baby-portal
+  labels:
+    app.kubernetes.io/name: baby-portal
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: baby-portal
+      port:
+        name: http
+  tls:
+    - hosts:
+        - baby-portal # → https://baby-portal.<tailnet>.ts.net（パスキーの RP ID になるので変えない）

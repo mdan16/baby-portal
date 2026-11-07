@@ -1,0 +1,16 @@
+# overlay の雛形。自宅クラスタ用は gitignore した overlays/home にコピーして値を書く
+#   cp -R deploy/k8s/overlays/example deploy/k8s/overlays/home
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: baby-portal
+resources:
+  - ../../base
+  - postgres-pvc.yaml
+  - baby-portal-config.yaml
+images:
+  - name: baby-portal
+    newName: ghcr.io/mdan16/baby-portal
+    newTag: latest # deploy.sh が git の短いハッシュに差し替える
+  - name: baby-portal-backup
+    newName: ghcr.io/mdan16/baby-portal-backup
+    newTag: latest

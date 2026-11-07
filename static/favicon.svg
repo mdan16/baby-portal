@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#c0573e"/>
+  <!-- 哺乳びん -->
+  <g fill="#fffaf5">
+    <path d="M236 92c0-11 9-20 20-20s20 9 20 20v26h-40z"/>
+    <rect x="206" y="116" width="100" height="40" rx="12"/>
+    <path d="M196 168h120c13 0 24 11 24 24v196c0 30-24 54-54 54h-60c-30 0-54-24-54-54V192c0-13 11-24 24-24z"/>
+  </g>
+  <g fill="#c0573e">
+    <rect x="236" y="232" width="56" height="12" rx="6"/>
+    <rect x="236" y="282" width="40" height="12" rx="6"/>
+    <rect x="236" y="332" width="56" height="12" rx="6"/>
+  </g>
+</svg>

@@ -1,0 +1,10 @@
+# tailnet 名を含むので、実際の値は gitignore した overlays/home にだけ書く（CLAUDE.md）
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: baby-portal
+  labels:
+    app.kubernetes.io/name: baby-portal
+    app.kubernetes.io/part-of: baby-portal
+data:
+  PORTAL_ORIGIN: https://baby-portal.REPLACE_WITH_TAILNET.ts.net

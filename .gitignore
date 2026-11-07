@@ -1,0 +1,14 @@
+node_modules/
+build/
+.svelte-kit/
+dist/
+.env
+*.dump
+# 平文の Secret をコミットしない（雛形と暗号化済みだけを置く）
+deploy/secrets/*.yaml
+!deploy/secrets/*.example.yaml
+!deploy/secrets/*.enc.yaml
+!deploy/secrets/.sops.yaml
+# 自宅の基盤の情報（CLAUDE.md）。雛形は deploy/k8s/overlays/example
+deploy/k8s/overlays/home/
+docs/local/
