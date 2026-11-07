@@ -6,3 +6,11 @@
 - [設計](docs/design.md)
 - [決定記録](docs/decisions.md)
 - 運用手順：[初回デプロイ](docs/runbooks/first-deploy.md) / [リストア](docs/runbooks/restore.md) / [フィードURLの差し替え](docs/runbooks/feed-rotation.md) / [アップグレード](docs/runbooks/upgrade.md)
+
+## ローカルで動かす
+
+```sh
+docker compose up    # podman compose up でもよい
+```
+
+ログに出る招待の URL を Chrome で開き、パスキーを登録する。以降は http://localhost:5173 。詳しくは [設計 2.1.1](docs/design.md)。

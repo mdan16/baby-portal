@@ -12,4 +12,6 @@ export default defineConfig({
       adapter: adapter(),
     }),
   ],
+  // compose（docs/design.md 2.1.1）では、マウントしたソースの変更が通知されないので見に行く
+  server: { watch: process.env.DEV_WATCH_POLLING === '1' ? { usePolling: true, interval: 500 } : undefined },
 });

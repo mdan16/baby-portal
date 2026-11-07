@@ -8,7 +8,7 @@
 |---|---|---|
 | 要件・設計・決定記録・runbook の骨組み | 完了 | `docs/` |
 | 開発ルール（コミット単位・進捗管理） | 完了 | `CLAUDE.md` |
-| ローカルの一括起動（compose） | 設計済 | design.md 2.1.1 |
+| ローカルの一括起動（compose） | 完了 | `compose.yaml`・`docker/dev/`・`scripts/dev-setup.ts`。podman compose で `up --build` → 招待の URL が出る → ソフトウェア認証器でパスキー登録・ホーム／チャット／設定が 200 → `down`・`up` で「登録済み」と出てデータが残る → ソースの変更がポーリングで反映される。`npm run check`、`npm test` 148件 |
 
 ## M1 ポーラー＋PostgreSQL
 

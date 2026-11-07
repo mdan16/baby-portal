@@ -1,0 +1,63 @@
+# ローカルで DB とポータルを一度に起動する（docs/design.md 2.1.1）
+#   docker compose up        （podman compose up でもよい）
+#   依存を変えたら docker compose up --build -V
+name: baby-portal-dev
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: docker/dev/Dockerfile
+  image: localhost/baby-portal-dev
+  volumes:
+    - .:/app
+    # ホストの node_modules・.svelte-kit（macOS 用）を隠し、コンテナのものを使う
+    - /app/node_modules
+    - /app/.svelte-kit
+
+services:
+  db:
+    image: docker.io/library/postgres:18
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: baby_portal
+    ports:
+      - 127.0.0.1:55433:5432
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres]
+      interval: 2s
+      retries: 30
+
+  # マイグレーション → 開発用ユーザー → パスキーが無ければ招待の URL を表示する
+  setup:
+    <<: *app
+    command: [npx, tsx, scripts/dev-setup.ts]
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/baby_portal
+      PORTAL_ORIGIN: http://localhost:5173
+      POLLER_PASSWORD: dev
+      PORTAL_PASSWORD: dev
+      BACKUP_PASSWORD: dev
+    depends_on:
+      db:
+        condition: service_healthy
+
+  portal:
+    <<: *app
+    command: [npm, run, dev, --, --host, 0.0.0.0, --port, '5173', --strictPort]
+    environment:
+      DATABASE_URL: postgres://portal:dev@db:5432/baby_portal
+      PORTAL_ORIGIN: http://localhost:5173
+      DEV_WATCH_POLLING: '1'
+      # チャットを使うときはシェルか .env で渡す（無ければ「準備中」）
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ports:
+      - 127.0.0.1:5173:5173
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+volumes:
+  db-data:
