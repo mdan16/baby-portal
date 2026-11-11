@@ -18,7 +18,7 @@ restic snapshots --tag daily
 
 スナップショットには `/work/dump/globals.sql`（ロール。パスワードなし）と `/work/dump/babyportal.dump`（`pg_dump -Fc`）が入っている。
 
-## 1. 戻せるかを確かめる（月1回）
+## 1. 戻せるかを確かめる（必要なときに）
 
 ```sh
 scripts/restore-test.sh                 # 最新。特定の版は SNAPSHOT=<ID>
