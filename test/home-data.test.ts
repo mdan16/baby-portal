@@ -37,7 +37,8 @@ describe('getHome', () => {
     const home = await getHome(db.sql, now);
     const c = home.children[0]!;
     expect(c.child).toEqual({ id: 1, displayName: 'はな', birthDate: '2026-09-01' });
-    expect(c.lastFeeding).toBeNull();
+    expect(c.lastFormula).toBeNull();
+    expect(c.lastBreast).toBeNull();
     expect(c.lastPee).toBeNull();
     expect(c.today).toEqual({
       feedingCount: 0,
@@ -54,16 +55,20 @@ describe('getHome', () => {
     expect(home.alerts).toEqual([]);
   });
 
-  test('最新の授乳・ミルク：削除済みと未来の記録は使わない', async () => {
+  test('最新のミルクと母乳をそれぞれ返す：削除済み・未来の記録・搾母乳は使わない', async () => {
     await insert(
+      { id: 'b0', type: 'BreastFeeding', at: ago(180), left: 60 },
       { id: 'b1', type: 'BreastFeeding', at: ago(120), left: 300, right: 240 },
+      { id: 'b2', type: 'BreastFeeding', at: ago(20), left: 60, deleted: true },
+      { id: 'e1', type: 'ExpressedBreastMilk', at: ago(15), value: 40 },
       { id: 'f1', type: 'Formula', at: ago(60), value: 100 },
       { id: 'f2', type: 'Formula', at: ago(30), value: 80, deleted: true },
       { id: 'f3', type: 'Formula', at: new Date(now.getTime() + 10 * MIN), value: 50 },
       { id: 'p1', type: 'Pee', at: ago(10) },
     );
     const c = (await getHome(db.sql, now)).children[0]!;
-    expect(c.lastFeeding).toEqual({ type: 'Formula', at: ago(60), ml: 100, leftSec: null, rightSec: null });
+    expect(c.lastFormula).toEqual({ type: 'Formula', at: ago(60), ml: 100, leftSec: null, rightSec: null });
+    expect(c.lastBreast).toEqual({ type: 'BreastFeeding', at: ago(120), ml: null, leftSec: 300, rightSec: 240 });
     expect(c.lastPee).toEqual(ago(10));
     expect(c.lastPoop).toBeNull();
   });
