@@ -187,3 +187,29 @@ export function jstStamp(at: Date): string {
   const p = jstParts(at);
   return `${p.y}/${p.mo}/${p.d} ${jstTime(at)}`;
 }
+
+// タイムラインの分類（docs/design.md 5.2.5）。other は上に無いぴよログの type、health は健康記録
+export const TIMELINE_KINDS = [
+  { key: 'feeding', label: '授乳・ミルク', types: ['BreastFeeding', 'Formula', 'ExpressedBreastMilk', 'Pumping'] },
+  { key: 'meal', label: '食事', types: ['Solid', 'Snack', 'Meal', 'Drink'] },
+  { key: 'sleep', label: '睡眠', types: ['Sleep', 'WakeUp'] },
+  { key: 'diaper', label: 'おむつ', types: ['Pee', 'Poop'] },
+  {
+    key: 'body',
+    label: '体調',
+    types: ['Temperature', 'Vomiting', 'Rash', 'Cough', 'Injury', 'Medicine', 'Hospital', 'Vaccine'],
+  },
+  { key: 'growth', label: '成長', types: ['Weight', 'Height', 'Head', 'Chest', 'Foot'] },
+  { key: 'other', label: 'その他', types: [] },
+  { key: 'health', label: '健康記録', types: [] },
+] as const;
+
+export type TimelineKind = (typeof TIMELINE_KINDS)[number]['key'];
+
+export function isTimelineKind(v: string): v is TimelineKind {
+  return TIMELINE_KINDS.some((k) => k.key === v);
+}
+
+export function timelineKindOf(type: string): TimelineKind {
+  return TIMELINE_KINDS.find((k) => (k.types as readonly string[]).includes(type))?.key ?? 'other';
+}

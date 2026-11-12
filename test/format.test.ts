@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { age, dayLabel, duration, elapsed, eventLabel, eventValue, jstDateTime, jstTime, ml, type EventValues } from '../src/lib/format.ts';
+import { age, dayLabel, duration, elapsed, eventLabel, eventValue, jstDateTime, jstTime, ml, timelineKindOf, type EventValues } from '../src/lib/format.ts';
 
 const now = new Date('2026-11-05T03:00:00Z'); // JST 12:00
 const ago = (m: number) => new Date(now.getTime() - m * 60_000);
@@ -82,5 +82,15 @@ describe('format', () => {
   test('日付と曜日', () => {
     expect(dayLabel('2026-11-12')).toBe('11/12(木)');
     expect(dayLabel('2026-11-01')).toBe('11/1(日)');
+  });
+
+  test('タイムラインの分類', () => {
+    expect(timelineKindOf('Formula')).toBe('feeding');
+    expect(timelineKindOf('WakeUp')).toBe('sleep');
+    expect(timelineKindOf('Vaccine')).toBe('body');
+    expect(timelineKindOf('Foot')).toBe('growth');
+    expect(timelineKindOf('Bath')).toBe('other');
+    expect(timelineKindOf('Custom2')).toBe('other');
+    expect(timelineKindOf('NewType')).toBe('other');
   });
 });
