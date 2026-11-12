@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { KINDS, type Kind } from '#lib/server/domain/health/kinds.ts';
-import { resolveChild } from '#lib/server/domain/health/page.ts';
+import { resolveChild } from '#lib/server/domain/read/children.ts';
 import { displayValue } from '#lib/server/domain/health/read.ts';
 import { healthSummary } from '#lib/server/domain/health/summary.ts';
 import type { RecordRow } from '#lib/server/domain/health/write.ts';

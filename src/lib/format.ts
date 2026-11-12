@@ -57,3 +57,159 @@ export const FEEDING_LABEL: Record<string, string> = {
   Formula: 'ミルク',
   ExpressedBreastMilk: '搾乳',
 };
+
+// ぴよログの種類の名前（docs/design.md 5.2.4。アプリの語）
+export const EVENT_LABEL: Record<string, string> = {
+  BreastFeeding: '母乳',
+  Formula: 'ミルク',
+  ExpressedBreastMilk: '搾母乳',
+  Pumping: '搾乳',
+  Drink: 'のみもの',
+  Temperature: '体温',
+  Weight: '体重',
+  Height: '身長',
+  Head: '頭囲',
+  Chest: '胸囲',
+  Foot: '足サイズ',
+  Poop: 'うんち',
+  Pee: 'おしっこ',
+  Sleep: '寝る',
+  WakeUp: '起きる',
+  Bath: 'お風呂',
+  Vomiting: '吐く',
+  Rash: '発疹',
+  Solid: '離乳食',
+  Snack: 'おやつ',
+  Meal: 'ごはん',
+  Cough: 'せき',
+  Injury: 'けが',
+  Medicine: 'くすり',
+  Hospital: '病院',
+  Walking: 'さんぽ',
+  Vaccine: '予防接種',
+  Milestone: 'できた',
+  Other: 'その他',
+  Memo: 'メモ',
+};
+
+export function eventLabel(type: string): string {
+  const custom = /^Custom(\d+)$/.exec(type);
+  if (custom) return `カスタム${custom[1]}`;
+  return EVENT_LABEL[type] ?? type;
+}
+
+export type EventValues = {
+  type: string;
+  valueNum: number | null;
+  valueUnit: string | null;
+  leftSec: number | null;
+  rightSec: number | null;
+  lastSide: string | null;
+  footLeftCm: number | null;
+  footRightCm: number | null;
+  poopAmount: string | null;
+  poopHardness: string | null;
+  poopColor: string | null;
+};
+
+const POOP_WORDS: Record<string, string> = {
+  minimum: 'ちょこっと',
+  small: '少なめ',
+  large: '多め',
+  diarrhea: '下痢',
+  soft: 'やわらかめ',
+  hard: 'かため',
+  white: '白',
+  yellow: '黄',
+  orange: '橙',
+  brown: '茶',
+  green: '緑',
+  red: '赤',
+  black: '黒',
+};
+const UNIT: Record<string, string> = { celsius: '°C', kg: 'kg', cm: 'cm', ml: 'ml' };
+
+function seconds(sec: number): string {
+  const m = Math.floor(sec / 60);
+  return sec % 60 === 0 ? `${m}分` : `${m}分${sec % 60}秒`;
+}
+
+// 値の1行。未入力（NULL）は出さない
+export function eventValue(e: EventValues): string | null {
+  switch (e.type) {
+    case 'Formula':
+    case 'ExpressedBreastMilk':
+    case 'Pumping':
+    case 'Drink':
+      return e.valueNum === null ? null : `${e.valueNum}ml`;
+    case 'Temperature':
+    case 'Weight':
+    case 'Height':
+    case 'Head':
+    case 'Chest':
+      return e.valueNum === null ? null : `${e.valueNum}${UNIT[e.valueUnit ?? ''] ?? e.valueUnit ?? ''}`;
+    case 'BreastFeeding': {
+      const left = e.leftSec === null ? null : `左 ${seconds(e.leftSec)}`;
+      const right = e.rightSec === null ? null : `右 ${seconds(e.rightSec)}`;
+      if (left && right) {
+        if (e.lastSide === 'right') return `${left} → ${right}`;
+        if (e.lastSide === 'left') return `${right} → ${left}`;
+        return `${left} / ${right}`;
+      }
+      return left ?? right;
+    }
+    case 'Foot': {
+      const parts = [
+        e.footLeftCm === null ? null : `左 ${e.footLeftCm}cm`,
+        e.footRightCm === null ? null : `右 ${e.footRightCm}cm`,
+      ].filter((x) => x !== null);
+      return parts.length === 0 ? null : parts.join(' / ');
+    }
+    case 'Poop': {
+      const parts = [e.poopAmount, e.poopHardness, e.poopColor]
+        .filter((x) => x !== null)
+        .map((x) => (x === 'normal' ? 'ふつう' : (POOP_WORDS[x] ?? x)));
+      return parts.length === 0 ? null : parts.join('/');
+    }
+    default:
+      return null;
+  }
+}
+
+// 「11/12(木)」
+export function dayLabel(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'日月火水木金土'[d.getUTCDay()]})`;
+}
+
+// 「2026/11/12 9:30」
+export function jstStamp(at: Date): string {
+  const p = jstParts(at);
+  return `${p.y}/${p.mo}/${p.d} ${jstTime(at)}`;
+}
+
+// タイムラインの分類（docs/design.md 5.2.5）。other は上に無いぴよログの type、health は健康記録
+export const TIMELINE_KINDS = [
+  { key: 'feeding', label: '授乳・ミルク', types: ['BreastFeeding', 'Formula', 'ExpressedBreastMilk', 'Pumping'] },
+  { key: 'meal', label: '食事', types: ['Solid', 'Snack', 'Meal', 'Drink'] },
+  { key: 'sleep', label: '睡眠', types: ['Sleep', 'WakeUp'] },
+  { key: 'diaper', label: 'おむつ', types: ['Pee', 'Poop'] },
+  {
+    key: 'body',
+    label: '体調',
+    types: ['Temperature', 'Vomiting', 'Rash', 'Cough', 'Injury', 'Medicine', 'Hospital', 'Vaccine'],
+  },
+  { key: 'growth', label: '成長', types: ['Weight', 'Height', 'Head', 'Chest', 'Foot'] },
+  { key: 'other', label: 'その他', types: [] },
+  { key: 'health', label: '健康記録', types: [] },
+] as const;
+
+export type TimelineKind = (typeof TIMELINE_KINDS)[number]['key'];
+
+export function isTimelineKind(v: string): v is TimelineKind {
+  return TIMELINE_KINDS.some((k) => k.key === v);
+}
+
+export function timelineKindOf(type: string): TimelineKind {
+  return TIMELINE_KINDS.find((k) => (k.types as readonly string[]).includes(type))?.key ?? 'other';
+}

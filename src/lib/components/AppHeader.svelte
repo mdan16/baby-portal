@@ -5,11 +5,16 @@
   let { user }: { user: { displayName: string } | null } = $props();
   const links = [
     { href: '/', label: 'ホーム' },
+    { href: '/timeline', label: '記録' },
     { href: '/health', label: '健康' },
     { href: '/chat', label: 'チャット' },
     { href: '/settings', label: '設定' },
   ];
-  const current = (href: string) => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href));
+  // ぴよログの記録の一覧（/piyolog）も「記録」の中とする
+  const current = (href: string) =>
+    href === '/'
+      ? page.url.pathname === '/'
+      : page.url.pathname.startsWith(href) || (href === '/timeline' && page.url.pathname.startsWith('/piyolog'));
 </script>
 
 <header class="top">

@@ -1,7 +1,8 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { formValues, rowToValues } from '#lib/server/domain/health/form.ts';
 import { KINDS, refFields } from '#lib/server/domain/health/kinds.ts';
-import { kindParam, resolveChild } from '#lib/server/domain/health/page.ts';
+import { kindParam } from '#lib/server/domain/health/page.ts';
+import { resolveChild } from '#lib/server/domain/read/children.ts';
 import { refOptions } from '#lib/server/domain/health/read.ts';
 import { createRecord, InvalidRecord } from '#lib/server/domain/health/write.ts';
 import { db } from '#lib/server/portal/context.ts';

@@ -1,6 +1,7 @@
 import { pendingCount } from '#lib/server/domain/health/card.ts';
 import { KINDS } from '#lib/server/domain/health/kinds.ts';
-import { kindParam, kindTabs, resolveChild } from '#lib/server/domain/health/page.ts';
+import { kindParam, kindTabs } from '#lib/server/domain/health/page.ts';
+import { resolveChild } from '#lib/server/domain/read/children.ts';
 import { listRecords, refLabelsFor, toListItem } from '#lib/server/domain/health/read.ts';
 import { db } from '#lib/server/portal/context.ts';
 import type { PageServerLoad } from './$types';
