@@ -16,7 +16,7 @@
     <h2>チャット</h2>
     <form method="POST" action="?/memo" use:enhance>
       <p>
-        記録のメモを Claude に渡すと、メモの内容も踏まえて答えます。メモは Anthropic（Claude の提供元）に送られます。
+        ぴよログの記録のメモを Claude に渡すと、メモの内容も踏まえて答えます。メモは Anthropic（Claude の提供元）に送られます。健康記録（既往歴・薬など）は、この設定にかかわらずチャットで参照されます。
       </p>
       <p class="state">いまは <strong>{data.shareMemo ? '渡す' : '渡さない'}</strong> 設定です。</p>
       <input type="hidden" name="share" value={data.shareMemo ? 'off' : 'on'} />

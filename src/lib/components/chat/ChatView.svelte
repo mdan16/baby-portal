@@ -3,6 +3,8 @@
   import { tick } from 'svelte';
   import { replaceState } from '$app/navigation';
   import type { Bubble } from '#lib/server/chat/view.ts';
+  import PendingCard from '#lib/components/health/PendingCard.svelte';
+  import type { PendingCard as Card } from '#lib/components/health/types.ts';
   import { parseSse } from '#lib/sse.ts';
 
   let { conversationId, initial, available }: { conversationId: number | null; initial: Bubble[]; available: boolean } = $props();
@@ -22,6 +24,7 @@
   const PRESETS = [
     { label: '今日のまとめ', text: '今日のまとめを教えて' },
     { label: '今週の睡眠', text: '今週の睡眠の傾向を教えて' },
+    { label: '受診を記録', text: '今日の受診のことを記録したい' },
   ];
 
   async function scrollToEnd() {
@@ -36,7 +39,7 @@
     error = '';
     progress = '';
     bubbles.push({ role: 'user', text });
-    const reply: Bubble = $state({ role: 'assistant', text: '', tools: [] });
+    const reply: Bubble = $state({ role: 'assistant', text: '', tools: [], cards: [] });
     bubbles.push(reply);
     input = '';
     const preset = consult ? 'consult' : null;
@@ -57,7 +60,7 @@
         const parsed = parseSse(buffer + value);
         buffer = parsed.rest;
         for (const e of parsed.events) {
-          const data = e.data as { conversationId?: number; text?: string; label?: string; message?: string };
+          const data = e.data as { conversationId?: number; text?: string; label?: string; message?: string; card?: Card | null };
           if (e.type === 'meta' && data.conversationId && id === null) {
             id = data.conversationId;
             replaceState(`/chat/${id}`, {});
@@ -68,6 +71,9 @@
           } else if (e.type === 'tool') {
             progress = data.label ?? '';
             reply.tools.push((data.label ?? '').replace(/ています$/, 'ました'));
+          } else if (e.type === 'pending') {
+            if (data.card) reply.cards.push(data.card);
+            void scrollToEnd();
           } else if (e.type === 'error') {
             error = data.message ?? 'うまくいきませんでした。';
           }
@@ -78,8 +84,8 @@
     } finally {
       busy = false;
       progress = '';
-      if (!reply.text && !error) error = '返事がありませんでした。もう一度お試しください。';
-      if (!reply.text) bubbles.splice(bubbles.indexOf(reply), 1);
+      if (!reply.text && reply.cards.length === 0 && !error) error = '返事がありませんでした。もう一度お試しください。';
+      if (!reply.text && reply.cards.length === 0) bubbles.splice(bubbles.indexOf(reply), 1);
     }
   }
 
@@ -102,6 +108,9 @@
           <p class="tools">{[...new Set(b.tools)].join('・')}</p>
         {/if}
         {#if b.text}<p class="text">{b.text}</p>{/if}
+        {#if b.role === 'assistant'}
+          {#each b.cards as c (c.id)}<PendingCard card={c} />{/each}
+        {/if}
       </li>
     {/each}
     {#if progress}<li class="progress" aria-live="polite">{progress}…</li>{/if}

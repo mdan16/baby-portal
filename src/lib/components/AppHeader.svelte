@@ -5,6 +5,7 @@
   let { user }: { user: { displayName: string } | null } = $props();
   const links = [
     { href: '/', label: 'ホーム' },
+    { href: '/health', label: '健康' },
     { href: '/chat', label: 'チャット' },
     { href: '/settings', label: '設定' },
   ];
@@ -26,16 +27,18 @@
 <style>
   .top {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.5rem 0.75rem;
   }
   nav {
     display: flex;
-    gap: 0.25rem;
+    gap: 0.15rem;
   }
   nav a {
-    padding: 0.35rem 0.75rem;
+    white-space: nowrap;
+    padding: 0.35rem 0.6rem;
     border-radius: 999px;
     color: var(--muted);
     text-decoration: none;
@@ -52,6 +55,10 @@
     align-items: center;
     font-size: 0.9rem;
     color: var(--muted);
+  }
+  .me span,
+  .link {
+    white-space: nowrap;
   }
   .me form {
     margin: 0;

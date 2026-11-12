@@ -1,5 +1,6 @@
 // ホーム画面のデータ（docs/design.md 5.2.1）。チャットの「今日のまとめ」からも使う
 import type postgres from 'postgres';
+import { currentMedications } from '../health/summary.ts';
 import { alertsFor, alertsForBackup, jstDate, sortAlerts, type Alert, type FeedStatus } from './alerts.ts';
 
 type Sql = postgres.Sql | postgres.TransactionSql;
@@ -34,6 +35,7 @@ export type ChildHome = {
   sleepBand: SleepSpan[];
   sleepingSince: Date | null;
   feed: FeedStatus | null;
+  medications: { id: number; name: string; dosageNote: string | null }[]; // 服薬中（6.7.3）
 };
 
 export type HomeData = { children: ChildHome[]; alerts: Alert[] };
@@ -109,6 +111,7 @@ async function childHome(sql: Sql, child: ChildHome['child'], now: Date): Promis
   `;
 
   const ongoing = spans.find((s) => s.status === 'ongoing');
+  const medications = await currentMedications(sql, child.id, jstDate(now));
   return {
     child,
     lastFeeding: feeding
@@ -143,6 +146,11 @@ async function childHome(sql: Sql, child: ChildHome['child'], now: Date): Promis
           expiresOn: feed.expires_on,
         }
       : null,
+    medications: medications.map((m) => ({
+      id: m.id,
+      name: String(m.name),
+      dosageNote: (m.dosage_note as string | null) ?? null,
+    })),
   };
 }
 

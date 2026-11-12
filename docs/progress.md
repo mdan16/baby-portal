@@ -73,7 +73,15 @@
 
 ## M4 健康記録＋確認カード
 
-未着手。
+| # | 単位 | 状態 | メモ |
+|---|---|---|---|
+| 1 | health のテーブルと書き込み | 完了 | `drizzle/0009`（テーブル）・`0010`（履歴は追記だけ）、`domain/health/kinds.ts`・`write.ts`。`test/health-write.test.ts`（版ごとの履歴と変更者、古い版での訂正・削除は VersionConflict で何も変わらない、削除済み・無い記録、フォームの文字列からの変換、必須・日付・選択肢・知らない項目・文字数、別の子ども・削除済みの参照、portal の権限、portal の接続でのドメイン関数）。`npm test` 158件。ぴよログの記録への参照（`related_event_ids` など）は列だけ作り、入力項目には入れていない |
+| 2 | 健康記録の画面 | 完了 | `src/routes/health/`、`components/health/RecordForm.svelte`、`domain/health/read.ts`・`form.ts`・`page.ts`、ヘッダーに「健康」。`test/health-read.test.ts`（一覧の並び・削除済みと別の子どもを出さない、参照の選択肢と見出し、履歴の差分の日本語、フォームの値の変換と比較、項目ごとの理由）。`npm test` 164件。開発サーバーで E2E：パスキーでログイン → 追加（303）・不正な日付（400）・訂正・古い版での訂正（409）・変更なし（400）・薬から受診を参照・削除（詳細は「削除済み」と履歴、一覧から消える）・知らない種類（404）。ヘッドレス Chrome で「訂正する」→ 保存が `use:enhance` で動き、履歴に理由と差分が出ることを確認。狭い画面でヘッダーが折り返さないように直した。訂正の理由・版の入力は、項目（`visits.reason`）とぶつからないよう `_reason`・`_version` にした |
+| 3 | 受診用サマリーとホームの薬 | 完了 | `domain/health/summary.ts`、`src/routes/health/summary/`、ホームのカードに「服薬中の薬」。`test/health-summary.test.ts`（区分ごとの条件・期間の境界の日・削除済み・別の子ども・並び、ホームのデータ）。`npm test` 166件。開発サーバーで画面を確認し、印刷のメディアでヘッダーとボタンが消え白地になることを確認 |
+| 4 | 健康記録の読み取りツール | 完了 | `domain/health/tools.ts`（`READ_TOOLS` の最後に2つ）、システムプロンプトと設定画面の説明に健康記録のことを追加。`test/chat-tools.test.ts`（並び、プロフィールの区分と形、検索のテキスト・タグ・エスケープ・削除済み・別の子ども・メモの設定が OFF でも返る）、`test/chat-loop.test.ts`（cache_control が最後のツールに付く）。`npm test` 168件 |
+| 5a | 提案と確認：テーブル・ツール・確定のドメイン | 完了 | `drizzle/0011`（`app.pending_records`）、`domain/health/propose.ts`・`pending.ts`、書き込みの関数をトランザクションの中でも使えるように（セーブポイント）、`chat/store.ts` の `toApiMessages`（知らせを次の発言に付ける）、ループでツールの実行と保存を1トランザクションに。`test/health-pending.test.ts`（提案の検証・子どもの解決・訂正の版、保存・修正して保存・取り消し・二重の確定・版の衝突・押した人・知らせ、履歴への知らせの付け方、ループの pending イベントと is_error）、`test/chat-loop.test.ts`（ツールの並びと required）。`npm test` 181件 |
+| 5b | 提案と確認：API・確認カード・確認待ちの画面・プロンプト | 完了 | `domain/health/card.ts`・`pending-api.ts`、`/api/pending/[id]/confirm`・`cancel`、`components/health/PendingCard.svelte`、チャットの SSE `pending`（カードを引いてから順番どおりに送る）と履歴のカード、`/health/pending`、ホームと健康記録の一覧に「確認待ち◯件」、プリセット「受診を記録」、システムプロンプトの「健康記録の保存」。保存したあとのカードは、保存した版（修正したならその値）を出す。`test/health-card.test.ts`（カードの項目・訂正の今の値・修正して保存したあとの値、一覧と件数、履歴へのカード、API の状態コード）。`npm test` 187件、`npm run build`。開発サーバーと偽の Anthropic API で E2E：発言 → `pending` イベントでカード → ホームに確認待ち1件 → フォーム形式は 400 → 保存 200・二重の保存 409 → 次の発言の先頭に「[システム] …を保存しました」が付いて Claude に届く。ヘッドレス Chrome でカードの表示と、「修正」→ 値を変えて保存 → 修正した値で保存されることを確認 |
+| 6 | 本番での確認 | 未着手 | ユーザー作業 |
 
 ## M6 MCP アダプタ
 

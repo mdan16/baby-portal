@@ -893,6 +893,179 @@ Claude → propose_*（tool_use）
 - 各レスポンスの `usage` を `api_usage` に記録する。単価はモデルごとに設定ファイルに持ち、`cost_usd` を計算する
 - 設定画面に今月の合計を出す。上限そのものは Anthropic Console で設定する
 
+### 6.7 M4 で作るもの
+
+M4 の完了条件（requirements.md 6）：チャットから受診・既往歴・薬を記録できる。画面で一覧・訂正できる。受診用サマリーが出る。次の単位に分けて、単位ごとに設計 → 実装で進める。
+
+| # | 単位 | 中身 |
+|---|---|---|
+| 1 | health のテーブルと書き込み | 6種類の記録・`record_revisions`・権限、種類ごとの zod の定義、作成・訂正・削除（版と楽観ロック）のドメイン関数 |
+| 2 | 健康記録の画面 | `/health`：種類ごとの一覧・追加・訂正・削除・訂正の履歴 |
+| 3 | 受診用サマリーとホームの薬 | `/health/summary`（印刷用 CSS）、ホームの「服薬中の薬」 |
+| 4 | 健康記録の読み取りツール | `get_health_profile`・`search_health` |
+| 5 | 提案と確認 | `pending_records`、`propose_*`、確認カード（保存・修正・取り消し）、結果を Claude に伝える、ホームの「確認待ち◯件」 |
+| 6 | 本番での確認 | デプロイして、実際にチャットから記録する（ユーザー作業） |
+
+当初の設計から変えたところ（[decisions.md](decisions.md) 2026-11-12）：
+
+- 会話の開始時の健康プロフィールを system に入れる（`profile_snapshot`）のはやめる。Claude が必要なときに `get_health_profile` を呼ぶ。system を全会話で同じにしてキャッシュを共有でき、会話の途中で保存した記録も古くならない
+- `propose_condition_status` は作らず、`propose_correction` で状態の変更も扱う
+- `search_history` は、既存の `search_memo`（ぴよログのメモ）はそのままにして、健康記録だけを探す `search_health` として足す
+- タイムライン（`/timeline`）は M4 に含めない
+
+#### 6.7.1 health のテーブルと書き込み（M4 単位1）
+
+テーブルは 3.3 のとおり。ただし次のとおりに決める。
+
+- `recorded_by` は `smallint`（`app.users.id` に合わせる）。`recorded_by` は**最初に記録した人**、版ごとの変更者は `record_revisions.changed_by`
+- 列の型：日付は `date`（JST の日付）、テキストは `text`、`status`・`certainty` は check 制約で値を固定する
+  - `conditions.status`：`treating`（治療中）/ `observing`（経過観察）/ `resolved`（治った）
+  - `certainty`（conditions・allergies）：`diagnosed`（診断あり）/ `suspected`（疑い）
+- 必須の列：conditions `name`、visits `visit_date`、medications `name`、allergies `target`、vaccinations `vaccine_name`・`vaccinated_on`、notes `body`。それ以外は NULL を許す（言われていないことは埋めない）
+- 参照：`visits.condition_id` → conditions、`medications.visit_id` → visits（どちらも任意）。`child_id` → piyolog.children
+- インデックス：各テーブルに `(child_id)` と、一覧の並び順の日付
+- 権限（`drizzle/` の権限のマイグレーション）：portal は health の各テーブルに SELECT / INSERT / UPDATE（既定どおり。DELETE は無し）。`record_revisions` は **SELECT / INSERT だけ**（UPDATE を外す）。backup は既存の `pg_read_all_data` で読める
+
+種類の定義（`src/lib/server/domain/health/kinds.ts`）：
+
+- 種類 `condition` / `visit` / `medication` / `allergy` / `vaccination` / `note` ごとに、テーブル名、日本語の名前（「既往歴」など）、項目の一覧（列名・日本語のラベル・型 `text` / `longtext` / `date` / `int` / `enum` / `tags` / `ref`・必須か・選択肢）、一覧の並び順の列、見出しにする列を1か所に書く
+- zod のスキーマ（作成用・訂正用）はこの定義から作る。画面のフォーム、チャットのツール、ドメイン関数が同じ定義を使う
+- 文字列は前後の空白を取り、空文字は NULL にする。テキストは2000文字まで、日付は `YYYY-MM-DD` の実在する日
+
+ドメイン関数（`src/lib/server/domain/health/write.ts`）。どれも1トランザクションで本テーブルと `record_revisions` を書く。
+
+| 関数 | 中身 |
+|---|---|
+| `createRecord(sql, { kind, childId, data, by, source, pendingId? })` | 検証 → INSERT（version 1）→ revisions に `op = create`、`data` は行全体 |
+| `updateRecord(sql, { kind, id, expectedVersion, changes, by, reason?, pendingId? })` | 検証（訂正用。変える項目だけ）→ `update ... set version = version + 1 where id = $1 and version = $expected and deleted_at is null` → 0 行なら `VersionConflict`（他の人が先に変えた）か `RecordNotFound` → revisions に `op = update` |
+| `deleteRecord(sql, { kind, id, expectedVersion, by, reason? })` | 論理削除（`deleted_at = now()`、version + 1）→ revisions に `op = delete` |
+
+- テーブル名と列名は種類の定義からだけ組み立てる（入力から SQL の識別子を作らない）
+- 参照の列（`condition_id` など）は、同じ子どもの削除されていない記録だけを許す
+- 版の履歴の読み取り `recordHistory(sql, kind, id)` も置く（画面の訂正の履歴で使う）
+- テスト（実物の DB）：作成・訂正・削除で revisions が版ごとに1行ずつ増える／古い版での訂正は `VersionConflict` で、本テーブルも revisions も変わらない／portal は revisions を UPDATE・DELETE できない、health の各テーブルを DELETE できない／必須項目の欠け・不正な日付・選択肢以外の値は拒む／別の子どもの記録は参照できない
+
+#### 6.7.2 健康記録の画面（M4 単位2）
+
+共通のヘッダーに「健康」（`/health`）を足す。健康記録は夫婦で共有なので、どちらが開いても同じものが見える。
+
+| パス | 中身 |
+|---|---|
+| `/health?kind=<種類>&child=<id>` | 種類のタブ（既往歴・受診・薬・アレルギー・予防接種・メモ）と、その種類の一覧（削除していないもの。6.7.1 の並びの列の新しい順、日付の無いものは最後、同じなら新しく作った順）。各行は見出し・日付・主な項目。「追加」ボタン。子どもが2人以上なら子どもの切り替えを出す（1人ならその子に決まる） |
+| `/health/<種類>/new?child=<id>` | 追加のフォーム。保存すると詳細へ移る（`source = manual`） |
+| `/health/<種類>/<id>` | 詳細と訂正のフォーム（今の値が入っている）、訂正の理由（任意）、削除、訂正の履歴 |
+
+- フォームは種類の定義（6.7.1）から作る：`text` は1行、`longtext` は複数行、`date` は日付の入力、`int` は数値、`enum` は選択（空も選べる）、`tags` は「、」区切りの1行、`ref` は同じ子どもの、その種類の記録の選択（削除していないもの。見出しと日付で出す）
+- 種類の定義はサーバーのコードなので、ページには `load` で項目の一覧（データ）として渡す
+- 保存は SvelteKit の form action（`use:enhance`）。検証の失敗は 400 で、入力した値を残したまま項目ごとの理由を出す
+- 訂正：フォームの全項目を作成用のスキーマで整えてから今の行と比べ、変わった項目だけを `updateRecord` に渡す。変わった項目が無ければ「変更がありません」。フォームに版（`version`）を隠して持ち、`VersionConflict` なら「ほかの人が先に変更しました」と出して、最新の値を読み直す
+- 削除：確認（「削除しますか」）してから `deleteRecord`。削除した記録は一覧から消え、詳細を開くと「削除済み」と履歴だけを出す（履歴は残る）
+- 訂正の履歴：版ごとに、日時（JST）・変更した人・操作（作成 / 訂正 / 削除）・理由と、前の版から変わった項目（「状態：治療中 → 治った」）を出す。表示の値は選択肢の日本語、参照は見出し
+- 記録した経路（`source`）が `chat` のものは「チャットから」と小さく出す
+- 読み取りは `src/lib/server/domain/health/read.ts`：`listRecords(sql, kind, childId)`、`getRecord(sql, kind, id)`（削除済みも返す）、`refOptions(sql, kind, childId)`、`historyWithChanges(sql, kind, id)`。実物の DB でテストする
+- フォームの値の変換（`FormData` → 項目の値、今の行との比較）は `src/lib/server/domain/health/form.ts`。単体テストを書く
+
+#### 6.7.3 受診用サマリーとホームの薬（M4 単位3）
+
+集計は `src/lib/server/domain/health/summary.ts` の `healthSummary(sql, childId, today)`（`today` は JST の日付）。単位4の `get_health_profile` も同じ関数を使う。
+
+| 区分 | 中身（削除していないもの） |
+|---|---|
+| いまの病気 | conditions の `status` が treating / observing。はじまった日の新しい順 |
+| アレルギー | allergies の全部。分かった日の新しい順 |
+| 服薬中の薬 | medications のうち、飲みはじめが無いか今日以前で、飲み終わりが無いか今日以降のもの。飲みはじめの新しい順 |
+| 既往歴 | conditions のうち、いまの病気以外（治った・状態の書かれていないもの） |
+| 予防接種 | vaccinations の全部。接種日の古い順 |
+| 最近の受診 | visits の新しい順に5件 |
+
+- `/health/summary?child=<id>`：病院で見せる・印刷するための1画面。子どもの名前・誕生日と月齢・作った日を上に出し、上の区分を順に出す（記録の無い区分は「なし」）。各行から詳細へのリンクは付けない（見せる画面なので）
+- 「印刷」ボタン（`window.print()`）。印刷用 CSS（`@media print`）：ヘッダー・ボタンを隠し、白地に黒、カードの枠と影を消し、区分の途中で改ページしない
+- 健康記録の一覧（`/health`）から「受診用のまとめ」でリンクする
+- ホーム：子どものカードに「服薬中の薬」（上と同じ条件。名前と飲み方）を出す。無ければ出さない。`getHome` の子どもごとのデータに `medications` を足す
+- テスト（実物の DB）：各区分の条件（状態・期間の境界の日・削除済み・別の子ども）と並び順
+
+#### 6.7.4 健康記録の読み取りツール（M4 単位4）
+
+`src/lib/server/domain/health/tools.ts`。M3 の読み取りツール（6.0.2）と同じ形で、`READ_TOOLS` の**最後に**足す（既存の並びを変えない。キャッシュのため）。
+
+| ツール | 入力 | 返すもの |
+|---|---|---|
+| `get_health_profile` | — | 子どもごとに、6.7.3 の区分（いまの病気・アレルギー・服薬中の薬・既往歴・予防接種・最近の受診）。今日は `ctx.now` の JST の日付 |
+| `search_health` | `query`（1〜50文字） | 健康記録の全種類のテキストの項目（`text`・`longtext`・`tags`）に `query` を含む記録。子どもごとに、新しい順に最大50件 |
+
+- 記録は `{ kind, id, version, 値のある項目 }` の形で返す。項目のキーは列名、選択肢は値（`treating` など）のまま。`id` と `version` は単位5の `propose_correction` で使う。共通の列（`child_id`・`recorded_by`・作成日時など）は返さない
+- 健康記録は、ぴよログのメモの設定（`share_memo_with_ai`）にかかわらず渡す。健康記録をチャットから参照することが要件（F2-1）なので。設定画面の説明にもその旨を書く
+- `ILIKE` の `%`・`_`・`\` はエスケープする（`search_memo` と同じ）
+- 削除した記録は返さない
+- システムプロンプト：健康記録（既往歴・受診・薬・アレルギー・予防接種・メモ）もツールで調べられること、病気や薬について聞かれたらまず `get_health_profile` を呼ぶことを足す。保存は単位5まではできないので、その文はそのまま
+- テスト：`test/chat-tools.test.ts` にツールの並び（既存の7つのあとに2つ）、プロフィールの区分と形、検索（テキスト・タグ・エスケープ・削除済み・別の子ども・メモの設定が OFF でも返る）
+
+#### 6.7.5 提案と確認（M4 単位5）
+
+6.5 の確認フローを、次のとおりに作る。大きいので 5a（テーブル・ツール・確定のドメイン）と 5b（API・確認カード・確認待ちの画面・プロンプト）に分けて実装する。
+
+テーブル（`app.pending_records`。3.4 の列を次のとおりに決める）：
+
+```sql
+create table app.pending_records (
+  id                 bigserial primary key,
+  conversation_id    bigint not null references app.conversations,
+  tool_use_id        text not null unique,
+  kind               text not null,            -- condition など（6.7.1）
+  action             text not null,            -- create | update
+  child_id           smallint not null references piyolog.children,
+  record_id          bigint,                   -- update のとき
+  expected_version   int,                      -- update のとき。提案した時点の版
+  payload            jsonb not null,           -- create は全項目、update は変える項目だけ（どちらも検証済み）
+  reason             text,                     -- update の理由
+  status             text not null default 'pending',  -- pending | confirmed | cancelled
+  edited             boolean not null default false,
+  resolved_by        smallint references app.users,
+  resolved_at        timestamptz,
+  resolved_record_id bigint,
+  created_at         timestamptz not null default now()
+);
+```
+
+- 権限：portal は既定どおり SELECT / INSERT / UPDATE（物理削除なし）
+- 確認待ちは夫婦で共有する（健康記録が共有なので）。会話は各自のものだが、確認待ちの一覧（`/health/pending`）からは、どちらでも保存・取り消しできる
+
+ツール（`src/lib/server/domain/health/propose.ts`。`READ_TOOLS` のあとに並べ、最後のツールに `cache_control`）：
+
+| ツール | 入力 |
+|---|---|
+| `propose_condition` / `propose_visit` / `propose_medication` / `propose_allergy` / `propose_vaccination` / `propose_note` | `child?`（子どもの表示名。1人なら省略できる）＋その種類の項目（6.7.1。必須以外は省略できる。参照は `get_health_profile` の `id`） |
+| `propose_correction` | `kind`、`id`、`version`（`get_health_profile` / `search_health` の値）、`changes`（変える項目だけ）、`reason?` |
+
+- ツールの入力の JSON Schema は種類の定義から別に作る（検証用のスキーマは変換を含むので JSON Schema にできない）。値の検証は 6.7.1 のスキーマで行い、失敗は `is_error` の tool_result で理由を返す（Claude が直して呼び直す）
+- `propose_correction` は、提案の時点で記録が無い・削除済み・版が違えば `is_error` で返す（最新を取り直させる）
+- 結果：`{ pending_id, status: 'awaiting_user_confirmation' }`。Claude には「ユーザーが画面の確認カードで保存するまで、保存されていない」と伝える
+- 提案の INSERT は、そのラウンドの assistant と tool_result の保存と**同じトランザクション**で行う（ツールの実行を1つのトランザクションに入れる。読み取りツールも同じ接続で動く）
+- 提案の進捗の表示は「記録の内容をまとめています」
+
+確定（`src/lib/server/domain/health/pending.ts`）：
+
+| 関数 | 中身 |
+|---|---|
+| `confirmPending(sql, { id, by, values? })` | 1トランザクションで：確認待ちの行を `for update` で固定（`pending` 以外は `PendingResolved`）→ `values`（フォームの全項目。修正したとき）があれば、create はそれを、update は今の行と比べて変わった項目を使い、`edited = true` → `createRecord` / `updateRecord`（`source = chat`、`pendingId`、`recorded_by` / `changed_by` は押した人）→ 行を `confirmed` にして `resolved_*` を入れる → 会話に `event` のメッセージを足す |
+| `cancelPending(sql, { id, by })` | `cancelled` にして `event` を足す |
+
+- 書き込みの関数（6.7.1）は、渡された接続がトランザクションならセーブポイントで、そうでなければ新しいトランザクションで動くようにする
+- `event` のメッセージ：`role = 'event'`、content は `[{ type: 'text', text: '[システム] 受診（2026-11-03 みどり小児科）の記録#12 を保存しました' }]`（取り消しは「取り消しました」、修正して保存は「修正して保存しました」）
+- Claude に送る履歴を作るとき、`event` は、それより後の最初の「発言の user メッセージ」（tool_result ではないもの）の先頭に text として入れる。並びは保存した順のままで、前に送った部分を変えない（キャッシュと thinking のため）。確認が会話の途中（ツールのラウンドの間）に来ても、次の発言に付く
+- 版の衝突（提案のあとに記録が変わった）は `VersionConflict` を返し、確認待ちのまま残す。画面は「記録が先に変更されました。取り消してから、もう一度チャットで頼んでください」と出す
+
+API と画面（5b）：
+
+- `POST /api/pending/[id]/confirm`（JSON：`{ values?: Record<string, string> }`）、`POST /api/pending/[id]/cancel`。返すのは更新後のカード。`content-type` が JSON 以外は 400。検証の失敗は 400 で項目ごとの理由、解決済みは 409、版の衝突は 409
+- カードのデータ（`pendingCard`）：種類の名前、`create` / `update`、子どもの名前、項目ごとの表示（update は変わる項目に「今 → 新」）、フォーム用の項目の定義と値（create は提案の値、update は今の行に変更を重ねた値）、状態、保存した記録へのリンク
+- SSE に `pending` イベント（カードのデータ）を足す。チャットの画面は、ツールのあとにカードを出す。保存済みの会話を開いたときも、`tool_use` の `tool_use_id` から確認待ちの行を引いてカードを出す
+- カード（`src/lib/components/health/PendingCard.svelte`）：「◯◯を記録しますか？」／「◯◯を訂正しますか？」、項目、［保存］［修正］［取り消し］。［修正］は 6.7.2 のフォームを開き、その値で保存する。結果に応じて「保存しました（記録を見る）」「取り消しました」を出す
+- `/health/pending`：確認待ち（`pending`）のカードを古い順に出す。どちらのユーザーでも保存・取り消しできる。会話へのリンクは出さない（会話は各自のもの）
+- ホーム：確認待ちがあれば、上部に「確認待ちの記録が◯件あります」（`/health/pending` へのリンク）。健康記録の一覧にも同じものを出す
+- システムプロンプトの「いまは記録を読むことだけができます」を、次に置き換える：記録したいと言われたら propose_* で提案する／ユーザーが言ったことだけを入れ、推測で埋めない。足りない必須の項目は聞く／「かもしれない」は `certainty = suspected`／保存はユーザーが確認カードで押すまで終わらないことを伝え、保存したと言わない／訂正は `get_health_profile` か `search_health` で id と version を確かめてから `propose_correction`／`[システム]` で始まる文は、確認カードの結果の知らせ／ぴよログに Hospital・Medicine・Vaccine の記録があって対応する健康記録が無ければ、記録するか聞く
+- テスト：提案（検証・子どもの解決・版の確認・トランザクション）、確定（保存・修正して保存・取り消し・二重の確定・版の衝突・押した人）、`event` の履歴への入れ方（途中に来た場合を含む）、ループ（提案のツールで `pending` イベントが出て、tool_result に pending_id が入る）、API（JSON 以外・解決済み）、カードの組み立て
+
 ## 7. インフラ（K8s）
 
 ### 7.1 PostgreSQL

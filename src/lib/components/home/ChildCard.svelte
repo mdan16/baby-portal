@@ -40,6 +40,15 @@
     <div><dt>睡眠</dt><dd>{t.sleepMin === null ? '—' : duration(t.sleepMin)}</dd></div>
   </dl>
 
+  {#if home.medications.length > 0}
+    <h3>服薬中の薬</h3>
+    <ul class="meds">
+      {#each home.medications as m (m.id)}
+        <li><a href="/health/medication/{m.id}">{m.name}</a>{#if m.dosageNote}<span class="muted small">{m.dosageNote}</span>{/if}</li>
+      {/each}
+    </ul>
+  {/if}
+
   <h3>直近24時間の睡眠</h3>
   <SleepBand spans={home.sleepBand} {now} />
 
@@ -50,6 +59,20 @@
 </section>
 
 <style>
+  .meds {
+    list-style: none;
+    margin: 0 0 0.8rem;
+    padding: 0;
+    display: grid;
+    gap: 0.3rem;
+  }
+  .meds li {
+    display: grid;
+  }
+  .meds a {
+    color: inherit;
+    font-weight: 600;
+  }
   .card {
     background: var(--surface);
     border: 1px solid var(--border);

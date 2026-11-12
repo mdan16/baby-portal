@@ -13,7 +13,7 @@ test('toBubbles：送信日時と tool_result を出さず、ツールを挟ん�
     ]),
   ).toEqual([
     { role: 'user', text: '今日のミルクは？' },
-    { role: 'assistant', text: '調べます。\n120ml です。', tools: ['授乳とミルクを調べました'] },
+    { role: 'assistant', text: '調べます。\n120ml です。', tools: ['授乳とミルクを調べました'], cards: [] },
     { role: 'user', text: 'ありがとう' },
   ]);
 });
