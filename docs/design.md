@@ -965,6 +965,25 @@ M4 の完了条件（requirements.md 6）：チャットから受診・既往歴
 - 読み取りは `src/lib/server/domain/health/read.ts`：`listRecords(sql, kind, childId)`、`getRecord(sql, kind, id)`（削除済みも返す）、`refOptions(sql, kind, childId)`、`historyWithChanges(sql, kind, id)`。実物の DB でテストする
 - フォームの値の変換（`FormData` → 項目の値、今の行との比較）は `src/lib/server/domain/health/form.ts`。単体テストを書く
 
+#### 6.7.3 受診用サマリーとホームの薬（M4 単位3）
+
+集計は `src/lib/server/domain/health/summary.ts` の `healthSummary(sql, childId, today)`（`today` は JST の日付）。単位4の `get_health_profile` も同じ関数を使う。
+
+| 区分 | 中身（削除していないもの） |
+|---|---|
+| いまの病気 | conditions の `status` が treating / observing。はじまった日の新しい順 |
+| アレルギー | allergies の全部。分かった日の新しい順 |
+| 服薬中の薬 | medications のうち、飲みはじめが無いか今日以前で、飲み終わりが無いか今日以降のもの。飲みはじめの新しい順 |
+| 既往歴 | conditions のうち、いまの病気以外（治った・状態の書かれていないもの） |
+| 予防接種 | vaccinations の全部。接種日の古い順 |
+| 最近の受診 | visits の新しい順に5件 |
+
+- `/health/summary?child=<id>`：病院で見せる・印刷するための1画面。子どもの名前・誕生日と月齢・作った日を上に出し、上の区分を順に出す（記録の無い区分は「なし」）。各行から詳細へのリンクは付けない（見せる画面なので）
+- 「印刷」ボタン（`window.print()`）。印刷用 CSS（`@media print`）：ヘッダー・ボタンを隠し、白地に黒、カードの枠と影を消し、区分の途中で改ページしない
+- 健康記録の一覧（`/health`）から「受診用のまとめ」でリンクする
+- ホーム：子どものカードに「服薬中の薬」（上と同じ条件。名前と飲み方）を出す。無ければ出さない。`getHome` の子どもごとのデータに `medications` を足す
+- テスト（実物の DB）：各区分の条件（状態・期間の境界の日・削除済み・別の子ども）と並び順
+
 ## 7. インフラ（K8s）
 
 ### 7.1 PostgreSQL
