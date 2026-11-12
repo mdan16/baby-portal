@@ -97,6 +97,12 @@ function normalize(raw: Record<string, unknown>, base: z.infer<typeof baseRecord
   };
 }
 
+// フィードの1レコードと同じ形のオブジェクトを正規化する（テキストの取り込みでも使う）
+export function normalizeRecord(raw: Record<string, unknown>): FeedEvent | null {
+  const base = baseRecord.safeParse(raw);
+  return base.success ? normalize(raw, base.data) : null;
+}
+
 export function parseFeed(body: unknown): ParseResult {
   if (obj(body)?.schema_version !== 1) return { ok: false, code: 'schema_mismatch' };
 

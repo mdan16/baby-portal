@@ -7,10 +7,31 @@ type Sql = postgres.Sql | postgres.TransactionSql;
 
 export type SyncCounts = { records: number; inserted: number; changed: number; deleted: number; restored: number };
 
+export type UpsertCounts = { inserted: number; changed: number; restored: number };
+
+// 同じ event_id が2回出てきたら後のものを使う
+export function uniqueEvents(events: FeedEvent[]): FeedEvent[] {
+  return [...new Map(events.map((e) => [e.eventId, e])).values()];
+}
+
 // 1トランザクション内で呼ぶこと（docs/design.md 4.2 / 4.2.1）
 export async function syncFeed(sql: Sql, childId: number, feed: Feed, now: Date): Promise<SyncCounts> {
-  // 同じ event_id が2回出てきたら後のものを使う
-  const unique = [...new Map(feed.events.map((e) => [e.eventId, e])).values()];
+  const unique = uniqueEvents(feed.events);
+  const counts = await upsertEvents(sql, childId, unique, now);
+
+  const deleted = await sql`
+    update piyolog.events set deleted_at = ${now}
+    where child_id = ${childId}
+      and occurred_at >= ${feed.rangeFrom} and occurred_at < ${feed.rangeTo}
+      and deleted_at is null
+      and event_id <> all(${unique.map((e) => e.eventId)}::text[])
+  `;
+
+  return { records: unique.length, ...counts, deleted: deleted.count };
+}
+
+// event_id が重複していないこと（uniqueEvents を通す）
+export async function upsertEvents(sql: Sql, childId: number, unique: FeedEvent[], now: Date): Promise<UpsertCounts> {
   const rows = unique.map((e: FeedEvent) => ({
     event_id: e.eventId,
     type: e.type,
@@ -59,19 +80,9 @@ export async function syncFeed(sql: Sql, childId: number, feed: Feed, now: Date)
       old.deleted_at is not null as restored
   `;
 
-  const deleted = await sql`
-    update piyolog.events set deleted_at = ${now}
-    where child_id = ${childId}
-      and occurred_at >= ${feed.rangeFrom} and occurred_at < ${feed.rangeTo}
-      and deleted_at is null
-      and event_id <> all(${unique.map((e) => e.eventId)}::text[])
-  `;
-
   return {
-    records: unique.length,
     inserted: upserted.filter((r) => r.inserted).length,
     changed: upserted.filter((r) => r.changed).length,
-    deleted: deleted.count,
     restored: upserted.filter((r) => r.restored).length,
   };
 }
