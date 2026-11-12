@@ -28,7 +28,8 @@ export type SleepSpan = { start: Date; end: Date; ongoing: boolean };
 
 export type ChildHome = {
   child: { id: number; displayName: string; birthDate: string | null };
-  lastFeeding: Feeding | null;
+  lastFormula: Feeding | null; // ミルク
+  lastBreast: Feeding | null; // 母乳
   lastPee: Date | null;
   lastPoop: Date | null;
   today: Today;
@@ -60,13 +61,17 @@ export async function getHome(sql: Sql, now: Date): Promise<HomeData> {
 }
 
 async function childHome(sql: Sql, child: ChildHome['child'], now: Date): Promise<ChildHome> {
-  const [feeding] = await sql<{ type: Feeding['type']; at: Date; ml: number | null; left_sec: number | null; right_sec: number | null }[]>`
-    select type, occurred_at as at, value_num::float8 as ml, left_sec, right_sec
+  const feedings = await sql<{ type: Feeding['type']; at: Date; ml: number | null; left_sec: number | null; right_sec: number | null }[]>`
+    select distinct on (type) type, occurred_at as at, value_num::float8 as ml, left_sec, right_sec
     from piyolog.events
     where child_id = ${child.id} and deleted_at is null and occurred_at <= ${now}
-      and type in ('BreastFeeding', 'Formula', 'ExpressedBreastMilk')
-    order by occurred_at desc, event_id desc limit 1
+      and type in ('BreastFeeding', 'Formula')
+    order by type, occurred_at desc, event_id desc
   `;
+  const latest = (type: Feeding['type']): Feeding | null => {
+    const f = feedings.find((r) => r.type === type);
+    return f ? { type: f.type, at: f.at, ml: f.ml, leftSec: f.left_sec, rightSec: f.right_sec } : null;
+  };
   const [last] = await sql<{ pee: Date | null; poop: Date | null }[]>`
     select max(occurred_at) filter (where type = 'Pee') as pee,
            max(occurred_at) filter (where type = 'Poop') as poop
@@ -114,9 +119,8 @@ async function childHome(sql: Sql, child: ChildHome['child'], now: Date): Promis
   const medications = await currentMedications(sql, child.id, jstDate(now));
   return {
     child,
-    lastFeeding: feeding
-      ? { type: feeding.type, at: feeding.at, ml: feeding.ml, leftSec: feeding.left_sec, rightSec: feeding.right_sec }
-      : null,
+    lastFormula: latest('Formula'),
+    lastBreast: latest('BreastFeeding'),
     lastPee: last?.pee ?? null,
     lastPoop: last?.poop ?? null,
     today: day

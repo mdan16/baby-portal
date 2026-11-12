@@ -52,12 +52,6 @@ export function ml(value: number | null): string {
   return value === null ? '—' : `${Math.round(value)}ml`;
 }
 
-export const FEEDING_LABEL: Record<string, string> = {
-  BreastFeeding: '授乳',
-  Formula: 'ミルク',
-  ExpressedBreastMilk: '搾乳',
-};
-
 // ぴよログの種類の名前（docs/design.md 5.2.4。アプリの語）
 export const EVENT_LABEL: Record<string, string> = {
   BreastFeeding: '母乳',
@@ -212,4 +206,13 @@ export function isTimelineKind(v: string): v is TimelineKind {
 
 export function timelineKindOf(type: string): TimelineKind {
   return TIMELINE_KINDS.find((k) => (k.types as readonly string[]).includes(type))?.key ?? 'other';
+}
+
+// 母乳の左右の時間（秒）。「左5分・右4分」。どちらも無ければ null
+export function breastSides(leftSec: number | null, rightSec: number | null): string | null {
+  const parts = [
+    leftSec === null ? null : `左${duration(leftSec / 60)}`,
+    rightSec === null ? null : `右${duration(rightSec / 60)}`,
+  ].filter(Boolean);
+  return parts.length === 0 ? null : parts.join('・');
 }

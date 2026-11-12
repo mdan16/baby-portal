@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ChildHome } from '#lib/server/domain/read/home.ts';
-  import { age, duration, elapsed, FEEDING_LABEL, jstDateTime, ml } from '#lib/format.ts';
+  import { age, breastSides, duration, elapsed, jstDateTime, ml } from '#lib/format.ts';
   import SleepBand from './SleepBand.svelte';
 
   let { home, now, clock }: { home: ChildHome; now: Date; clock: Date } = $props();
@@ -19,17 +19,32 @@
   {/if}
 
   <div class="last">
-    {#if home.lastFeeding}
-      <span class="label">前回の{FEEDING_LABEL[home.lastFeeding.type]}</span>
-      <strong>{elapsed(home.lastFeeding.at, clock)}</strong>
-      <span class="muted">
-        {[jstDateTime(home.lastFeeding.at, clock), home.lastFeeding.ml === null ? null : ml(home.lastFeeding.ml)]
-          .filter(Boolean)
-          .join('・')}
-      </span>
-    {:else}
-      <span class="label">授乳・ミルクの記録はまだありません</span>
-    {/if}
+    <div>
+      <span class="label">前回のミルク</span>
+      {#if home.lastFormula}
+        <strong>{elapsed(home.lastFormula.at, clock)}</strong>
+        <span class="muted">
+          {[jstDateTime(home.lastFormula.at, clock), home.lastFormula.ml === null ? null : ml(home.lastFormula.ml)]
+            .filter(Boolean)
+            .join('・')}
+        </span>
+      {:else}
+        <strong>—</strong>
+      {/if}
+    </div>
+    <div>
+      <span class="label">前回の母乳</span>
+      {#if home.lastBreast}
+        <strong>{elapsed(home.lastBreast.at, clock)}</strong>
+        <span class="muted">
+          {[jstDateTime(home.lastBreast.at, clock), breastSides(home.lastBreast.leftSec, home.lastBreast.rightSec)]
+            .filter(Boolean)
+            .join('・')}
+        </span>
+      {:else}
+        <strong>—</strong>
+      {/if}
+    </div>
   </div>
 
   <dl class="today">
@@ -74,6 +89,7 @@
     font-weight: 600;
   }
   .card {
+    container-type: inline-size;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 1rem;
@@ -106,6 +122,12 @@
   .last {
     margin: 0.9rem 0;
     display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.8rem;
+  }
+  .last > div {
+    display: grid;
+    align-content: start;
     gap: 0.1rem;
   }
   .last .label {
@@ -113,7 +135,8 @@
     color: var(--muted);
   }
   .last strong {
-    font-size: 2rem;
+    /* 2列で「10時間23分前」が折り返さない大きさ */
+    font-size: clamp(1.2rem, 5.5cqi, 2rem);
     line-height: 1.2;
     font-variant-numeric: tabular-nums;
   }

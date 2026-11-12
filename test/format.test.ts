@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { age, dayLabel, duration, elapsed, eventLabel, eventValue, jstDateTime, jstTime, ml, timelineKindOf, type EventValues } from '../src/lib/format.ts';
+import { age, breastSides, dayLabel, duration, elapsed, eventLabel, eventValue, jstDateTime, jstTime, ml, timelineKindOf, type EventValues } from '../src/lib/format.ts';
 
 const now = new Date('2026-11-05T03:00:00Z'); // JST 12:00
 const ago = (m: number) => new Date(now.getTime() - m * 60_000);
@@ -24,6 +24,12 @@ describe('format', () => {
     expect(jstTime(new Date('2026-11-04T15:05:00Z'))).toBe('0:05');
     expect(jstDateTime(new Date('2026-11-05T02:30:00Z'), now)).toBe('11:30');
     expect(jstDateTime(new Date('2026-11-04T14:59:00Z'), now)).toBe('11/4 23:59');
+  });
+
+  test('母乳の左右', () => {
+    expect(breastSides(300, 240)).toBe('左5分・右4分');
+    expect(breastSides(null, 90)).toBe('右2分');
+    expect(breastSides(null, null)).toBeNull();
   });
 
   test('月齢', () => {
