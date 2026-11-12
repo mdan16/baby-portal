@@ -75,6 +75,7 @@
 | 5 | 設定画面（メモを渡すか・今月の利用額） | 完了 | `src/routes/settings/`、`domain/read/settings.ts`、ヘッダーに「設定」。`test/settings.test.ts`（JST の月の境界、portal ロールで切り替えて押した人を残す、自分の有効なパスキーだけ）。`npm test` 148件。`node build` で ON への切り替えが 200、他サイトからのフォーム POST は 403 で設定が変わらないこと、画面をヘッドレスの Chrome で確認 |
 | 6 | K8s（API キーの Secret・外向き 443） | 完了 | Deployment に `ANTHROPIC_API_KEY`（Secret `anthropic`、optional）、NetworkPolicy `baby-portal` に外向き 443、`secrets.example.yaml` に雛形。kubeconform 15リソース。手順は [runbooks/chat-setup.md](runbooks/chat-setup.md) |
 | 7 | 実際の Claude での確認 | 完了 | 2026-11-08：API キーの Secret を追加し、ローカル（compose）で本物の API を使って動作を確認した。2026-11-11：`12144cb` をクラスタにデプロイし、ユーザーが [runbooks/chat-setup.md](runbooks/chat-setup.md) 4 を確認した |
+| 8 | スマホで横にスクロールする | 設計済 | 会話の一覧の長い題名で `/chat` の列が画面より広がっていた |
 
 ## M4 健康記録＋確認カード
 
