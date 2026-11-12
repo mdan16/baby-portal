@@ -9,7 +9,7 @@
 | 要件・設計・決定記録・runbook の骨組み | 完了 | `docs/` |
 | 開発ルール（コミット単位・進捗管理） | 完了 | `CLAUDE.md` |
 | ローカルの一括起動（compose） | 完了 | `compose.yaml`・`docker/dev/`・`scripts/dev-setup.ts`。podman compose で `up --build` → 招待の URL が出る → ソフトウェア認証器でパスキー登録・ホーム／チャット／設定が 200 → `down`・`up` で「登録済み」と出てデータが残る → ソースの変更がポーリングで反映される。`npm run check`、`npm test` 148件 |
-| compose でぴよログを取り込む | 完了 | `compose.yaml` の `poller`、`scripts/dev-setup.ts` の子どもの登録。`.env` に偽のフィード（フィクスチャを返す HTTP サーバー）の URL と表示名を書いて `up` → 子どもが登録され、poller が間隔ごとに取得（4件 inserted → 以降は変化なし）。`.env` が無くても起動し、poller は「子どもがいない」と出して待つ。`npm run check` |
+| compose でぴよログを取り込む | 完了 | `compose.yaml` の `poller`、`scripts/dev-setup.ts` の子どもの登録。`.env` に偽のフィード（フィクスチャを返す HTTP サーバー）の URL と表示名を書いて `up` → 子どもが登録され、poller が間隔ごとに取得（4件 inserted → 以降は変化なし）。`.env` が無くても起動し、poller は「子どもがいない」と出して待つ。`npm run check`、`npm test` 228件 |
 | CI（GitHub Actions） | 完了 | `.github/workflows/ci.yml`。PR #3 で `test`（check・テスト 19 ファイル・build）と `manifests`（kubeconform 15 リソース・暗号化の確認）が通った |
 
 ## M1 ポーラー＋PostgreSQL
@@ -25,7 +25,7 @@
 | 7 | K8s マニフェスト（postgres・migrate・poller） | 完了 | イメージは GHCR（`ghcr.io/mdan16/baby-portal`、pull は `ghcr-pull`）。 kustomize の出力を kubeconform で検証（7リソース）。イメージをビルドし、コンテナから migrate → cli → poller（poller ロール）→ ビューまでをローカルDBで確認 |
 | 8 | PVC を Retain の StorageClass で新規作成（既存PVCが無かったため） | 完了 | overlay に `postgres-pvc.yaml`（10Gi）。kustomize の出力を kubeconform で検証（8リソース）。runbook の手順3・6を更新。実際に Bound するかはデプロイ時に確認 |
 | 9 | 自宅の基盤の情報をリポジトリから外す（overlay の雛形化、`docs/local/`） | 完了 | overlay を `overlays/example`（雛形）にし、`overlays/home` と `docs/local/` を gitignore。`deploy.sh` は overlay が無い・`REPLACE_WITH_` が残っていると止まる。履歴を書き換え、全コミットの中身とメッセージに固有名詞が無いことを `git grep` で確認 |
-| 10 | 授乳の秒数が小数で来る問題（実データでポーラーが落ちた） | 完了 | `leftTime` / `rightTime` を四捨五入して整数秒にする。`test/piyolog-parse.test.ts`・`test/piyolog-sync.test.ts` に小数秒のケースを追加（修正前は本番と同じ `invalid input syntax for type integer` で失敗することを確認）、`npm test`・`npm run check` |
+| 10 | 授乳の秒数が小数で来る問題（実データでポーラーが落ちた） | 完了 | `leftTime` / `rightTime` を四捨五入して整数秒にする。`test/piyolog-parse.test.ts`・`test/piyolog-sync.test.ts` に小数秒のケースを追加（修正前は本番と同じ `invalid input syntax for type integer` で失敗することを確認）、`npm test`・`npm run check`、`npm test` 228件 |
 | 11 | テキストのエクスポートの取り込み（ポーラーを動かす前の記録） | 完了 | `src/lib/server/piyolog/text-export.ts`・`import.ts`、CLI `piyolog import`。`test/piyolog-text-export.test.ts`（架空のフィクスチャで各項目・メモの続き・日記・つないだファイル・エラー、取得の範囲より前だけ・再実行・出し直しの更新と削除・dry-run。矢印の向きを逆にすると落ちることを確認）。`npm test` 200件・`npm run check`・`npm run build`。実データ3か月分（2,602件）をローカルの一時DBに `dist/cli.js` で入れ、エクスポートの日ごとの合計と `daily_summary` を比べた：ミルク・おしっこ・うんちは全58日一致。授乳は11日で±1〜2分（テキストは分単位で、合計は秒で足しているため）。睡眠は1日だけ90分少ない（「寝る」が続いた区間をビューが unpaired として外すため）。2026-11-12 に本番へ取り込んだ（イメージ `e535bfd`）：フィードの範囲の始まり 2026-11-04T08:36Z より前の 2,258件を入れ、以降の 344件はフィード側を使った。2回目の `--dry-run` は新規・変更・削除とも 0。9/16〜11/3 の `daily_summary` はローカルでの結果と一致。`kcli.sh` に `stdinOnce: true` が無く、標準入力を渡すと時間切れになったので直した |
 | 12 | テキストの取り込みで、フィードの欠けを補う | 完了 | `piyolog/import.ts`。`test/piyolog-text-export.test.ts`（取得の始まりより前は全部、補う範囲は同じ分・type のフィードの行の数を超えた分だけ、論理削除済みは数えない、今のフィードの範囲は入れない、再実行で変化なし。数の比較を `<` にする・論理削除の条件を外すと落ちることを確認）。`npm test` 200件・`npm run check`・`npm run build`。2026-11-12 に本番（イメージ `985607a`）で、補う範囲のフィードの行 269件がすべてテキストと突き合うことを確かめてから取り込んだ：11/7 に27件、11/10 に9件を補った。2回目の `--dry-run` は新規・変更・削除とも 0。`daily_summary` のミルク・睡眠・おしっこ・うんちはエクスポートの日ごとの合計と全58日で一致（授乳は分単位と秒単位の差だけ） |
 
@@ -46,7 +46,7 @@
 | # | 単位 | 状態 | メモ |
 |---|---|---|---|
 | 1 | SvelteKit の導入 | 完了 | Kit 3.1 / Svelte 5 / adapter-node、TypeScript 6、Node 22.23.2（`.node-version`）。`npm run check`（svelte-check。M1 のコードとテストも対象になることを、わざと型エラーを入れて確認）、`npm test`（66件。`test/portal-healthz.test.ts` を追加）、`npm run build`（`build/` と `dist/`）。イメージで `node build` → `/healthz` が 200・`/` が表示、同じイメージで migrate → cli → poller が動くことをローカルDBで確認 |
-| 2 | app スキーマ（users・passkeys・sessions・invites・auth_challenges） | 完了 | `drizzle/0003`（テーブル）・`0004`（権限）。`test/app-schema.test.ts`（portal はユーザーと招待を作れない、パスキーは決まった列だけ更新できる、セッションとチャレンジは削除できる、招待を消すとチャレンジも消える）。`npm test` 73件、`npm run check` |
+| 2 | app スキーマ（users・passkeys・sessions・invites・auth_challenges） | 完了 | `drizzle/0003`（テーブル）・`0004`（権限）。`test/app-schema.test.ts`（portal はユーザーと招待を作れない、パスキーは決まった列だけ更新できる、セッションとチャレンジは削除できる、招待を消すとチャレンジも消える）。`npm test` 73件、`npm run check`、`npm test` 228件 |
 | 4a | ホーム用のクエリ | 完了 | `domain/read/home.ts`・`alerts.ts`。`test/home-alerts.test.ts`（4.4 の各条件の境界：29/30分、6時間、3回連続、失効の10日前・当日、JST の日付）、`test/home-data.test.ts`（削除済み・未来の記録を使わない、memo を返さない、睡眠帯の切り詰めと睡眠中、今日の集計、子どもごとのアラート）。`npm test` 87件 |
 | 3 | パスキー認証 | 完了 | `src/lib/server/auth/`、`src/routes/auth/`、`hooks.server.ts`、CLI `user add` / `invite`。テスト：`test/auth.test.ts`（ソフトウェア認証器で登録・ログインをライブラリの検証まで通す。招待の1回限り・期限・無効ユーザー、別オリジン、チャレンジの期限と使い回し、カウンタの巻き戻し、UV なし、無効化したパスキー、セッションの延長と期限、ログアウト）、`test/portal-auth-cli.test.ts`、`test/portal-healthz.test.ts`。わざと UV の検証を外すとテストが落ちることを確認。`npm test` 115件。`node build` に対して E2E（未ログインは 303 / API は 401、招待 → 登録 → ログイン状態、招待の再利用は 400、ログアウト → ログイン、別オリジンは 400、他サイトからのフォーム POST は 403、ログにトークンが出ない）。見つけた不具合：drizzle を通した sql では Date を渡す生の SQL が失敗する（portal は postgres() を直接使うようにし、`test/db.test.ts` に根拠のテストを追加） |
 | 4b | ホーム画面 | 完了 | `src/routes/+page.*`、`src/lib/components/home/`、`src/lib/format.ts`、`src/lib/wake-lock.svelte.ts`。`test/format.test.ts`（経過時間・JST・月齢・ml）。`node build` にパスキーでログインして、実データ（睡眠中・失効前・バックアップ未実施）でホームが描画されることを確認。見た目は単位7で実機で確認する |
@@ -75,7 +75,7 @@
 | 5 | 設定画面（メモを渡すか・今月の利用額） | 完了 | `src/routes/settings/`、`domain/read/settings.ts`、ヘッダーに「設定」。`test/settings.test.ts`（JST の月の境界、portal ロールで切り替えて押した人を残す、自分の有効なパスキーだけ）。`npm test` 148件。`node build` で ON への切り替えが 200、他サイトからのフォーム POST は 403 で設定が変わらないこと、画面をヘッドレスの Chrome で確認 |
 | 6 | K8s（API キーの Secret・外向き 443） | 完了 | Deployment に `ANTHROPIC_API_KEY`（Secret `anthropic`、optional）、NetworkPolicy `baby-portal` に外向き 443、`secrets.example.yaml` に雛形。kubeconform 15リソース。手順は [runbooks/chat-setup.md](runbooks/chat-setup.md) |
 | 7 | 実際の Claude での確認 | 完了 | 2026-11-08：API キーの Secret を追加し、ローカル（compose）で本物の API を使って動作を確認した。2026-11-11：`12144cb` をクラスタにデプロイし、ユーザーが [runbooks/chat-setup.md](runbooks/chat-setup.md) 4 を確認した |
-| 8 | スマホで横にスクロールする | 設計済 | 会話の一覧の長い題名で `/chat` の列が画面より広がっていた |
+| 8 | スマホで横にスクロールする | 完了 | 会話の一覧の長い題名で `/chat` の列が画面より広がっていた。`src/routes/chat/+page.svelte`・`[id]/+page.svelte` の列を `minmax(0, 1fr)` に。同じ CSS をヘッドレス Chrome の幅 375px で測り、長い題名で 545px → 375px になることを確認。`npm run check`、`npm test` 228件 |
 
 ## M4 健康記録＋確認カード
 
