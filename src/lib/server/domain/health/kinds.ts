@@ -131,29 +131,32 @@ function isRealDate(s: string): boolean {
 }
 
 function valueSchema(f: Field): z.ZodType {
+  const required = { error: `${f.label}を入力してください` };
   switch (f.type) {
     case 'text':
     case 'longtext':
-      return z.string().trim().max(MAX_TEXT, `${f.label}は${MAX_TEXT}文字までです`);
+      return z.string(required).trim().max(MAX_TEXT, `${f.label}は${MAX_TEXT}文字までです`);
     case 'date':
       return z
-        .string()
+        .string(required)
         .trim()
         .refine((s) => DATE.test(s) && isRealDate(s), `${f.label}は YYYY-MM-DD の日付で指定してください`);
     case 'int':
-      return z.preprocess(digitsToNumber, z.number().int().min(1).max(99));
+      return z.preprocess(digitsToNumber, z.number({ error: `${f.label}は1〜99の数で指定してください` }).int().min(1).max(99));
     case 'enum':
-      return z.enum(f.options!.map((o) => o.value) as [string, ...string[]]);
+      return z.enum(f.options!.map((o) => o.value) as [string, ...string[]], {
+        error: `${f.label}は${f.options!.map((o) => o.label).join('・')}から選んでください`,
+      });
     case 'tags':
       return z.preprocess(
         (v) => (typeof v === 'string' ? v.split(/[,、\s]+/) : v),
         z
-          .array(z.string().trim().max(50))
-          .max(20)
+          .array(z.string().trim().max(50, `${f.label}は1つ50文字までです`), required)
+          .max(20, `${f.label}は20個までです`)
           .transform((a) => [...new Set(a.filter((t) => t !== ''))]),
       );
     case 'ref':
-      return z.preprocess(digitsToNumber, z.number().int().positive());
+      return z.preprocess(digitsToNumber, z.number({ error: `${f.label}の指定が正しくありません` }).int().positive());
   }
 }
 
@@ -167,14 +170,14 @@ function fieldSchema(f: Field, mode: 'create' | 'update'): z.ZodType {
 // 作成用：必須の項目が要る。書かれていない項目は NULL
 export function createSchema(kind: Kind) {
   const shape = Object.fromEntries(KINDS[kind].fields.map((f) => [f.key, fieldSchema(f, 'create')]));
-  return z.strictObject(shape);
+  return z.strictObject(shape, { error: (i) => (i.code === 'unrecognized_keys' ? `知らない項目があります：${i.keys.join('、')}` : undefined) });
 }
 
 // 訂正用：変える項目だけ。必須の項目を空にはできない
 export function updateSchema(kind: Kind) {
   const shape = Object.fromEntries(KINDS[kind].fields.map((f) => [f.key, fieldSchema(f, 'update').optional()]));
   return z
-    .strictObject(shape)
+    .strictObject(shape, { error: (i) => (i.code === 'unrecognized_keys' ? `知らない項目があります：${i.keys.join('、')}` : undefined) })
     .refine((o) => Object.values(o).some((v) => v !== undefined), '変更する項目がありません');
 }
 

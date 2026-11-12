@@ -4,7 +4,11 @@ import type { z } from 'zod';
 import { createSchema, KINDS, refFields, updateSchema, type Kind } from './kinds.ts';
 
 export class InvalidRecord extends Error {
-  constructor(readonly issues: string[]) {
+  // byField：項目ごとの理由（フォームで項目の横に出す）
+  constructor(
+    readonly issues: string[],
+    readonly byField: Record<string, string> = {},
+  ) {
     super(issues.join('、'));
   }
 }
@@ -20,9 +24,16 @@ type Tx = postgres.TransactionSql;
 // 識別子は種類の定義からだけ作る
 const table = (tx: Tx, kind: Kind) => tx(`health.${KINDS[kind].table}`);
 
-function parse(schema: z.ZodType, v: unknown): Record<string, unknown> {
+export function parse(schema: z.ZodType, v: unknown): Record<string, unknown> {
   const r = schema.safeParse(v);
-  if (!r.success) throw new InvalidRecord(r.error.issues.map((i) => i.message));
+  if (!r.success) {
+    const byField: Record<string, string> = {};
+    for (const i of r.error.issues) if (typeof i.path[0] === 'string') byField[i.path[0]] ??= i.message;
+    throw new InvalidRecord(
+      r.error.issues.map((i) => i.message),
+      byField,
+    );
+  }
   return r.data as Record<string, unknown>;
 }
 
