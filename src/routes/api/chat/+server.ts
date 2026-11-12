@@ -4,6 +4,7 @@ import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { MAX_TEXT, runTurn, type ChatEvent } from '#lib/server/chat/loop.ts';
 import { ConversationNotFound } from '#lib/server/chat/store.ts';
+import { getPendingCard } from '#lib/server/domain/health/card.ts';
 import { chatBackend } from '#lib/server/portal/claude.ts';
 import { db, log } from '#lib/server/portal/context.ts';
 import { formatSse } from '#lib/sse.ts';
@@ -26,10 +27,15 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   let closed = false;
   const stream = new ReadableStream<string>({
     start(controller) {
+      // pending はカードのデータを引いてから送る。順番を保つため、送るのは1本の鎖でつなぐ
+      let queue = Promise.resolve();
       const emit = (e: ChatEvent) => {
-        if (closed) return; // ブラウザが離れても、ループは最後まで動かして保存する
-        const { type, ...data } = e;
-        controller.enqueue(formatSse(type, data));
+        queue = queue.then(async () => {
+          const { type, ...rest } = e;
+          const data = e.type === 'pending' ? { card: await getPendingCard(db(), e.pendingId) } : rest;
+          if (closed) return; // ブラウザが離れても、ループは最後まで動かして保存する
+          controller.enqueue(formatSse(type, data));
+        }).catch((err: unknown) => log.error({ err }, 'chat emit failed'));
       };
       runTurn(
         { sql: db(), stream: backend.stream, models: backend.models, now: () => new Date() },
@@ -47,7 +53,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
             emit({ type: 'error', message: 'うまくいきませんでした。もう一度お試しください。' });
           }
         })
-        .finally(() => {
+        .finally(async () => {
+          await queue;
           if (!closed) controller.close();
           closed = true;
         });

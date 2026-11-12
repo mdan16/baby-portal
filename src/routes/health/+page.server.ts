@@ -1,3 +1,4 @@
+import { pendingCount } from '#lib/server/domain/health/card.ts';
 import { KINDS } from '#lib/server/domain/health/kinds.ts';
 import { kindParam, kindTabs, resolveChild } from '#lib/server/domain/health/page.ts';
 import { listRecords, refLabelsFor, toListItem } from '#lib/server/domain/health/read.ts';
@@ -17,5 +18,6 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     children,
     child,
     items: rows.map((r) => toListItem(kind, r, refs)),
+    pending: await pendingCount(db()),
   };
 };

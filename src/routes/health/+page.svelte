@@ -9,6 +9,10 @@
 <div class="page">
   <AppHeader user={data.user} />
 
+  {#if data.pending > 0}
+    <a class="pending" href="/health/pending">確認待ちの記録が{data.pending}件あります</a>
+  {/if}
+
   {#if !data.child}
     <section class="card"><p class="muted">子どもが登録されていません。</p></section>
   {:else}
@@ -53,6 +57,15 @@
 </div>
 
 <style>
+  .pending {
+    display: block;
+    padding: 0.7rem 1rem;
+    border-radius: 0.75rem;
+    background: var(--caution-bg);
+    color: var(--caution-text);
+    font-weight: 600;
+    text-decoration: none;
+  }
   .page {
     max-width: 48rem;
     margin: 0 auto;
