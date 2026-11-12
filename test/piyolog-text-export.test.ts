@@ -129,7 +129,7 @@ describe('piyolog import', () => {
 
   test('取得が無ければ全部を入れる。2回目は変化なし', async () => {
     const first = await piyologImport(db.sql, { child: 'first', text: both }, now);
-    expect(first).toMatchObject({ records: 31, inserted: 31, changed: 0, deleted: 0, skipped: 0, diaryLines: 2, cutoff: null });
+    expect(first).toMatchObject({ records: 31, inserted: 31, changed: 0, deleted: 0, filled: 0, inFeed: 0, afterFeedRange: 0, diaryLines: 2, feedFrom: null, feedTo: null });
     expect(first.byType.Poop).toBe(6);
     expect(await piyologImport(db.sql, { child: 'first', text: both }, now)).toMatchObject({ inserted: 0, changed: 0, deleted: 0 });
     const [row] = await db.sql`select type, left_sec, right_sec, last_side, raw->>'event_id' as id, first_seen_at from piyolog.events
@@ -137,16 +137,32 @@ describe('piyolog import', () => {
     expect(row).toMatchObject({ type: 'BreastFeeding', left_sec: 300, right_sec: 360, last_side: 'right', first_seen_at: now });
   });
 
-  test('最初に成功した取得の range_from より前だけを入れ、フィードの行には触れない', async () => {
-    const cutoff = new Date('2026-10-31T15:00:00Z'); // 2026-11-01 00:00 JST
+  test('取得の始まりより前は全部、補う範囲はフィードに無いものだけ、今のフィードの範囲は入れない', async () => {
+    const feedFrom = new Date('2026-10-30T18:00:00Z'); // 2026-10-31 03:00 JST
+    const feedTo = new Date('2026-10-31T15:00:00Z'); // 2026-11-01 00:00 JST
     await db.sql`insert into piyolog.feed_fetches (child_id, started_at, finished_at, http_status, error_code, range_from)
-      values (1, ${now}, ${now}, 200, null, ${cutoff}), (1, ${now}, ${now}, 404, 'feed_unavailable', '2026-10-01T00:00:00Z')`;
-    await db.sql`insert into piyolog.events (child_id, event_id, type, occurred_at, raw, first_seen_at, last_seen_at)
-      values (1, 'feed-1', 'Pee', '2026-10-31T15:15:00Z', '{}', ${now}, ${now})`;
+      values (1, ${now}, ${now}, 200, null, ${feedTo}), (1, ${now}, ${now}, 200, null, ${feedFrom}),
+             (1, ${now}, ${now}, 404, 'feed_unavailable', '2026-10-01T00:00:00Z')`;
+    const feedRow = (id: string, type: string, jst: string, deleted = false) => db.sql`
+      insert into piyolog.events (child_id, event_id, type, occurred_at, raw, first_seen_at, last_seen_at, deleted_at)
+      values (1, ${id}, ${type}, ${jst + '+09:00'}, '{}', ${now}, ${now}, ${deleted ? now : null})`;
+    await feedRow('feed-poop', 'Poop', '2026-10-31T03:00'); // テキストは同じ分に3件 → 2件目・3件目を入れる
+    await feedRow('feed-sleep', 'Sleep', '2026-10-31T04:00'); // テキストも1件 → 入れない
+    await feedRow('feed-bath', 'Bath', '2026-10-31T18:00', true); // 論理削除済みは数えない → 入れる
+    await feedRow('feed-pee', 'Pee', '2026-10-31T03:21'); // テキストに無い分 → そのまま
+    await feedRow('feed-now', 'Pee', '2026-11-01T00:15'); // 今のフィードの範囲
+
     const r = await piyologImport(db.sql, { child: 'first', text: both }, now);
-    expect(r).toMatchObject({ records: 27, inserted: 27, skipped: 4, cutoff });
-    expect(await count(db.sql`occurred_at >= ${cutoff}`)).toBe(1);
-    expect(await count(db.sql`event_id = 'feed-1'`)).toBe(1);
+    expect(r).toMatchObject({ records: 25, inserted: 25, filled: 11, inFeed: 2, afterFeedRange: 4, deleted: 0, feedFrom, feedTo });
+    const ids = (await db.sql`select event_id from piyolog.events where deleted_at is null and occurred_at >= ${feedFrom}`).map(
+      (x) => x.event_id as string,
+    );
+    expect(ids).toEqual(expect.arrayContaining(['text:2026-10-31T03:00:Poop:2', 'text:2026-10-31T03:00:Poop:3', 'text:2026-10-31T18:00:Bath:1']));
+    expect(ids).not.toContain('text:2026-10-31T03:00:Poop:1');
+    expect(ids).not.toContain('text:2026-10-31T04:00:Sleep:1');
+    expect(ids.filter((x) => x.startsWith('feed-'))).toHaveLength(4);
+    expect(await count(db.sql`occurred_at >= ${feedTo} and event_id like 'text:%'`)).toBe(0);
+    expect(await piyologImport(db.sql, { child: 'first', text: both }, now)).toMatchObject({ inserted: 0, changed: 0, deleted: 0, filled: 11 });
   });
 
   test('出し直しで変わった記録は更新し、消えた記録は論理削除。入力に無い日は残す', async () => {
