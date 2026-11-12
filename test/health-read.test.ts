@@ -136,6 +136,6 @@ describe('フォーム', () => {
       by: 1,
       source: 'manual',
     }).catch((x) => x as InvalidRecord);
-    expect(e2.byField.status).toBe('状態は治療中・経過観察・治ったから選んでください');
+    expect((e2 as InvalidRecord).byField.status).toBe('状態は治療中・経過観察・治ったから選んでください');
   });
 });
