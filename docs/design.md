@@ -568,7 +568,7 @@ feed_fetches に1行（成功・失敗とも。skipped は書かない）
 3. 件数（新規・変更・削除・復活・範囲外で入れなかった数・日記の行数）と、type ごとの件数を返す
 
 - `--dry-run` は同じ処理をして件数を出し、ロールバックする
-- 本番：`cat <ファイル...> | scripts/kcli.sh piyolog import --child <slug> --dry-run`（kcli は標準入力を Pod に渡す）。ファイルは個人情報なのでリポジトリに置かない。テストのフィクスチャは架空のデータで作る
+- 本番：`cat <ファイル...> | scripts/kcli.sh piyolog import --child <slug> --dry-run`（kcli は標準入力を Pod に渡す。`stdinOnce: true` にして、手元の入力が終わったら Pod の標準入力も閉じる。無いと CLI が入力の終わりを待ち続け、kubectl が時間切れになる）。ファイルは個人情報なのでリポジトリに置かない。テストのフィクスチャは架空のデータで作る
 
 ### 4.3 秘密URLの扱い
 
