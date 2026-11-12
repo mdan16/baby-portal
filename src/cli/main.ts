@@ -62,9 +62,13 @@ try {
     case 'piyolog import': {
       const text = await new Response(Readable.toWeb(process.stdin) as ReadableStream).text();
       const dryRun = values['dry-run'] ?? false;
-      const { byType, cutoff, ...counts } = await piyologImport(sql, { child: values.child, text, dryRun });
+      const { byType, feedFrom, feedTo, ...counts } = await piyologImport(sql, { child: values.child, text, dryRun });
       console.log(dryRun ? '確認だけ（DB は変えていません）' : '取り込みました');
-      console.log(`フィードの範囲の始まり：${cutoff?.toISOString() ?? 'なし（全部を取り込む）'}`);
+      console.log(
+        feedFrom && feedTo
+          ? `フィードの取得：${feedFrom.toISOString()} から。${feedTo.toISOString()} 以降は今のフィードに任せる`
+          : 'フィードの取得：なし（全部を取り込む）',
+      );
       console.table(counts);
       console.table(byType);
       break;
