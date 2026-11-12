@@ -10,6 +10,7 @@
 | 開発ルール（コミット単位・進捗管理） | 完了 | `CLAUDE.md` |
 | ローカルの一括起動（compose） | 完了 | `compose.yaml`・`docker/dev/`・`scripts/dev-setup.ts`。podman compose で `up --build` → 招待の URL が出る → ソフトウェア認証器でパスキー登録・ホーム／チャット／設定が 200 → `down`・`up` で「登録済み」と出てデータが残る → ソースの変更がポーリングで反映される。`npm run check`、`npm test` 148件 |
 | compose でぴよログを取り込む | 完了 | `compose.yaml` の `poller`、`scripts/dev-setup.ts` の子どもの登録。`.env` に偽のフィード（フィクスチャを返す HTTP サーバー）の URL と表示名を書いて `up` → 子どもが登録され、poller が間隔ごとに取得（4件 inserted → 以降は変化なし）。`.env` が無くても起動し、poller は「子どもがいない」と出して待つ。`npm run check` |
+| CI（GitHub Actions） | 完了 | `.github/workflows/ci.yml`。PR #3 で `test`（check・テスト 19 ファイル・build）と `manifests`（kubeconform 15 リソース・暗号化の確認）が通った |
 
 ## M1 ポーラー＋PostgreSQL
 
