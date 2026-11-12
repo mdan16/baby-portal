@@ -58,6 +58,7 @@ deploy/secrets/       SOPS(age) で暗号化した Secret
 docker/backup/        Dockerfile, backup.sh, prune.sh
 docker/dev/           ローカル開発用のイメージ（compose.yaml）
 compose.yaml          ローカルで DB とポータルを一度に起動（2.1.1）
+.github/workflows/    CI（2.1.2）
 scripts/dev-db.sh     ローカル開発・テスト用の postgres:18 を起動（podman / docker）
 scripts/dev-setup.ts  compose の初期化（マイグレーション・開発用ユーザー・招待・子どもの登録）
 test/fixtures/feed/   フィードJSONのフィクスチャ
@@ -106,6 +107,19 @@ test/helpers/         テストごとの一時DB作成、偽feedサーバー
   - 無料プランは `24h` だけなので、ローカルの DB に入るのは起動していた間の分だけ。それより前は本番の DB（バックアップ）にしか無い
   - URL が無ければ子どもは登録されず、poller は「子どもがいない」と出して待つだけ
 - 片付け：`docker compose down`（データは残る）、`docker compose down -v`（データも消す。パスキーも消えるので、次の起動で招待が出直す）
+
+### 2.1.2 CI（GitHub Actions）
+
+`.github/workflows/ci.yml`。`main` への PR と `main` への push で動かす。権限は `contents: read` だけにし、Secret は使わない。
+
+| ジョブ | 中身 |
+|---|---|
+| `test` | `.node-version` の Node で `npm ci` → `npm run check` → `npm test` → `npm run build`。テストの DB はジョブの service の `postgres:18`（`TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres`） |
+| `manifests` | `kubectl kustomize deploy/k8s/overlays/example` の出力を kubeconform（`-strict`、版は固定）で検証する。`deploy/secrets/*.enc.yaml` がすべて sops で暗号化されている（`sops:` を含む）ことも確かめる |
+
+- 自宅の基盤の名前の検査は CI に入れない（検査する語を書くと、その語が公開されるため）。コミット前の手元の確認（CLAUDE.md）で行う
+- イメージのビルドと push、クラスタへのデプロイは今までどおり Mac から行う（[decisions.md](decisions.md) 2026-11-04）
+- `main` を CI の通過なしにマージできないようにする（ブランチの保護）かどうかは、GitHub の設定でユーザーが決める
 
 ## 3. データベース
 
