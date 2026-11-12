@@ -682,7 +682,7 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 |---|---|
 | `/` ホーム | 前回のミルク/授乳からの経過時間（クライアント側で毎秒更新）、今日の授乳回数・ミルク量・おむつ・睡眠合計、直近24時間の睡眠帯（SVG）、睡眠中ならその表示、服薬中の薬、最終取得時刻、アラートバナー。60秒ごとに `invalidateAll()`。Screen Wake Lock |
 | `/piyolog` | ぴよログの記録の一覧（月 → 日）。取り込み元・削除済み・元のデータも見られる（5.2.4） |
-| `/timeline` | （まだ作らない）piyolog.events と health の記録（visits/medications/notes/vaccinations）を時系列で統合し、JSTの日ごとに区切る。種類で絞り込める |
+| `/timeline` | piyolog.events と health の記録（visits/medications/vaccinations/notes）を JST の日ごとに並べる（7日ずつ）。分類で絞り込める（5.2.5） |
 | `/health` | 種類別の一覧・追加・編集・削除（論理削除）。各記録に訂正履歴（revisions の差分） |
 | `/health/summary` | 受診用サマリー：治療中の病気・アレルギー・服薬中の薬・既往歴・予防接種歴を1画面に。印刷用CSS |
 | `/chat`、`/chat/[id]` | 会話一覧・会話。確認カード。プリセット（今日のまとめ / 今週の睡眠 / 相談する / 受診を記録） |
@@ -753,7 +753,7 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 
 取り込んだ記録（フィードとテキストのエクスポート。4.2・4.2.3）を1件ずつ見て、取り込みが正しいか（日の抜け・二重・値の読み違い）を確かめる。日々の振り返りにも使う。読み取りだけで、ここでは直さない（記録の正はぴよログのアプリ）。
 
-共通のヘッダーに「記録」（`/piyolog`）を足す（ホーム・記録・健康・チャット・設定の順）。
+共通のヘッダーには出さない。ヘッダーの「記録」はタイムライン（5.2.5）で、`/piyolog` へはタイムラインの各日と設定画面からリンクする。
 
 | パス | 中身 |
 |---|---|
@@ -807,7 +807,8 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 - 取り込み元は `event_id` で決める：`starts_with(event_id, 'text:')` ならテキスト、それ以外はフィード（4.2.3）
 - `importStatus(sql, childId)`：上の「取り込みの状況」
 - `monthDays(sql, childId, month, now)`：日ごとの `{ day, count, textCount, feedCount, summary }[]`。記録の無い日は件数 0・`summary` は null。JST の日付で数える（`(occurred_at at time zone 'Asia/Tokyo')::date`）
-- `dayRecords(sql, childId, date, { type, includeDeleted })`：その日の行（正規化列・memo・raw・取り込み元・睡眠の情報・各日時）、種類ごとの件数、`prevDay` / `nextDay`、集計
+- `eventRows(sql, childId, fromDay, toDay, { types?, exceptTypes?, includeDeleted })`：期間（JST の日付、両端を含む）の行（下の `dayRecords` の行と同じ形）。`types` はその type だけ、`exceptTypes` はその type 以外（どちらも省くとすべて）。タイムライン（5.2.5）も使う
+- `dayRecords(sql, childId, date, { type, includeDeleted })`：`eventRows` の1日分を使い、その日の行（正規化列・memo・raw・取り込み元・睡眠の情報・各日時）、種類ごとの件数、`prevDay` / `nextDay`、集計
 - 件数は年に数千行なので、既存の索引（`(child_id, occurred_at) where deleted_at is null`）で足りる。削除済みを含めるときは索引が使えないが、1日・1人分なので気にしない
 
 **画面**：`src/routes/piyolog/+page.*`・`[date]/+page.*`、`src/lib/components/piyolog/`。スマホでは1行を「時刻・種類・値」の1段＋メモの段にし、iPad でも1列（行が横に長くなるだけなので2カラムにしない）
@@ -817,6 +818,67 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 - `test/piyolog-list.test.ts`（実物の DB）：取り込み元の判定、境界（失敗した取得は数えない）、記録の無い日が件数 0 で並ぶこと・範囲の両端、削除済みは件数に入らず `includeDeleted` のときだけ行に出る、種類の絞り込み、前の日 / 次の日が記録の無い日と削除済みだけの日を飛ばす、JST の日の境界（23:59 と 0:00）、睡眠の情報の付き方（closed・ongoing・too_long・unpaired・start_unknown）、別の子どもの記録が混ざらない
 - `test/format.test.ts`：`EVENT_LABEL`（CustomN・知らない type）と `eventValue`（上の表の各行、未入力、秒の端数）
 - 開発サーバーで、パスキーでログイン → 月の一覧 → 1日の記録 → 絞り込み・削除済みの表示。不正な月・日付・子どもは 404。ヘッドレス Chrome で幅 375 / 1180 を撮り、ヘッダーが折り返さないこと
+
+### 5.2.5 タイムライン（M2 単位9）
+
+ぴよログの記録と健康記録（受診・薬・予防接種・メモ）を JST の日ごとに並べて、その週に何があったかを1画面で振り返る。読み取りだけで、ここでは直さない（ぴよログはアプリ、健康記録は `/health` で直す）。
+
+共通のヘッダーの「記録」は `/timeline` にする（ホーム・記録・健康・チャット・設定の順のまま）。`/piyolog` は取り込みの確認用なのでヘッダーには出さず、タイムラインの各日と設定画面からリンクする（decisions.md 2026-11-12）。
+
+| パス | 中身 |
+|---|---|
+| `/timeline?child=<id>&to=<YYYY-MM-DD>&kind=<分類>` | `to` で終わる7日（JST）。新しい日が上 |
+
+- `child` は `/piyolog` と同じ解決（`domain/read/children.ts` の `resolveChild`）。子どもが2人以上なら切り替えを出す
+- `to` を省くと JST の今日。形が違う・存在しない日付・今日より後は 404
+- `kind` は下の分類のキー。複数を指定できる（`kind=feeding&kind=sleep`）。省くとすべて。知らないキーは 404
+- GET の `load` だけ。form action は無い
+
+**分類**（`src/lib/format.ts` の `TIMELINE_KINDS`。ぴよログの type → 分類は1か所に書く）
+
+| キー | 名前 | 中身 |
+|---|---|---|
+| `feeding` | 授乳・ミルク | BreastFeeding、Formula、ExpressedBreastMilk、Pumping |
+| `meal` | 食事 | Solid、Snack、Meal、Drink |
+| `sleep` | 睡眠 | Sleep、WakeUp |
+| `diaper` | おむつ | Pee、Poop |
+| `body` | 体調 | Temperature、Vomiting、Rash、Cough、Injury、Medicine、Hospital、Vaccine |
+| `growth` | 成長 | Weight、Height、Head、Chest、Foot |
+| `other` | その他 | 上に無いぴよログの type（Bath、Walking、Milestone、Other、Memo、CustomN、知らない type） |
+| `health` | 健康記録 | 受診・薬・予防接種・メモ（health） |
+
+- 既往歴とアレルギーは日の出来事ではないので出さない（受診用サマリー 6.7.3 で見る）
+
+**画面**
+
+- 上：分類のチップ（「すべて」と各分類）。押すとその分類を足す・外すリンク。前の7日 / 次の7日（`to` ± 7日。次は今日を超えない。前は、ぴよログと健康記録のいちばん古い日より前には進めない）
+- 日ごとの区切り（7日とも出す）：日付（曜日）、その日の集計（`daily_summary`。`/piyolog` の月の一覧の行と同じ項目）、「ぴよログの記録」（`/piyolog/<日付>` へ）。その日に出すものが無ければ「記録なし」と薄く
+- 日の中の並び：
+  1. 健康記録（日付だけで時刻が無いので上にまとめる）。受診 → 薬 → 予防接種 → メモ、同じ種類は `id` の順
+  2. ぴよログの記録（時刻の古い順。同じ時刻は `event_id` の順）
+- ぴよログの行：`/piyolog` の1日の記録と同じ（時刻・種類・値・メモ・睡眠の情報。`EVENT_LABEL`・`eventValue` を使う）。取り込み元の印と元のデータ（`<details>`）は出さない（それは `/piyolog` で見る）
+- 健康記録の行：「受診」などの種類の印、見出し（種類の定義 6.7.1 の見出しの列）、主な項目を1行。押すと `/health/<種類>/<id>` へ
+  - 受診：`visit_date` の日。施設・理由・診断
+  - 薬：`start_date` の日に「飲みはじめ」、`end_date` の日に「飲み終わり」（同じ日なら1行で「この日だけ」）。飲み方
+  - 予防接種：`vaccinated_on` の日。ワクチン名と回数（「2回目」）
+  - メモ：`note_date` の日（無ければ作った日の JST）。本文（改行を残す。長くても切らない）とタグ
+- 削除済みは、ぴよログも健康記録も出さない
+- メモ・本文の表示は `{text}` の補間だけ（5.2）。ぴよログのメモも出す（`share_memo_with_ai` は画面の表示とは別。decisions.md 2026-11-12）
+
+**読み取り**（`src/lib/server/domain/read/timeline.ts`。実物の DB でテストする）
+
+- `timeline(sql, childId, from, to, kinds)`：`from`〜`to`（JST の日付、両端を含む）の日ごとの `{ day, summary, health[], events[] }[]` と、`oldestDay`（前の7日を出すかどうか）
+- ぴよログの行は `domain/read/piyolog.ts` の `eventRows` を `includeDeleted: false` で使う（5.2.4。`/piyolog` の `dayRecords` と同じ関数）。`kinds` から type の一覧を作って `types` に渡す。`other` は「既知の分類の type 以外」なので、`other` を含むときは、選ばれていない分類の type を `exceptTypes` に渡す。`health` だけならぴよログは読まない
+- 健康記録は、4種類それぞれのテーブルから日付の列が範囲に入るものを読む（`domain/health/kinds.ts` の定義からテーブル名・列名を組み立てる。入力から識別子を作らない）
+- 7日・1人分なので、既存の索引（events の `(child_id, occurred_at)`、health の `(child_id)` と日付）で足りる
+
+**チャットのツール**：`get_timeline`（6.0.2）は変えない（ぴよログだけ）。健康記録は `get_health_profile`・`search_health` で読める。ツールの中身を変えるとキャッシュと説明文が変わり、利点が小さいため
+
+**テスト**
+
+- `test/timeline.test.ts`（実物の DB）：7日の両端と JST の日の境界（23:59 と 0:00）、記録の無い日も並ぶ、健康記録が日の上に種類の順で並ぶ、薬の飲みはじめ・飲み終わり・同じ日、メモの `note_date` が無いときは作った日、分類の絞り込み（複数・`other`・`health` だけ）、削除済みは出ない（ぴよログ・健康記録とも）、別の子どもの記録が混ざらない、`oldestDay`
+- `test/format.test.ts`：`TIMELINE_KINDS` の type → 分類（知らない type と CustomN は `other`）
+- 開発サーバーで、ログイン → ヘッダーの「記録」→ 絞り込み → 前の7日 → 健康記録の行から詳細、日の「ぴよログの記録」から `/piyolog`。不正な `to`・`kind`・子どもは 404。ヘッドレス Chrome で幅 375 / 1180 を撮る
 
 ### 5.3 ログ
 
