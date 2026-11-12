@@ -1038,7 +1038,7 @@ create table app.system_status (
 
 ### 8.3 リストア
 
-手順は [runbooks/restore.md](runbooks/restore.md)。M5 の完了条件は、この手順で別の環境に戻し、件数の一致を確認できたこと。以後は月1回、手で確認する。
+手順は [runbooks/restore.md](runbooks/restore.md)。別の環境に戻す確認は、定期的には行わない（[decisions.md](decisions.md) 2026-11-11）。`restore-test.sh` は、戻す必要が出たときや、確かめたくなったときのために残す。
 
 - `scripts/restore-test.sh`：Mac で実行する。restic で最新のスナップショットを取り出し、使い捨ての `postgres:18` コンテナ（podman / docker）に globals → `pg_restore` の順で戻し、主なテーブルの件数と最新時刻を表示する。本番の DB には接続しない
 - 戻し先のコンテナは終わったら消す（ダンプのファイルも一時ディレクトリごと消す）

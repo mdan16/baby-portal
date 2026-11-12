@@ -49,14 +49,14 @@
 | 4b | ホーム画面 | 完了 | `src/routes/+page.*`、`src/lib/components/home/`、`src/lib/format.ts`、`src/lib/wake-lock.svelte.ts`。`test/format.test.ts`（経過時間・JST・月齢・ml）。`node build` にパスキーでログインして、実データ（睡眠中・失効前・バックアップ未実施）でホームが描画されることを確認。見た目は単位7で実機で確認する |
 | 5 | PWA | 完了 | `static/manifest.webmanifest`、`static/icons/`（`scripts/icons.sh` で SVG から作成）、`app.html` のメタ、`src/service-worker.ts`（静的ファイルだけ。型は `tsconfig.service-worker.json` で別に検査）。`node build` で manifest・アイコン・SW が未ログインでも取得でき、正しい Content-Type で返ることを確認。ヘッドレスの Chrome でホームを幅 600 / 1180 で撮って確認（目盛りの重なりを直した）。ホーム画面への追加は単位7で実機で確認する |
 | 6 | K8s（portal・Tailscale Ingress・NetworkPolicy） | 完了 | `deploy/k8s/base/baby-portal.yaml`、NetworkPolicy `baby-portal`、overlay の ConfigMap `baby-portal`（2026-11-06 に K8s の名前とラベルを portal から baby-portal に変更）（tailnet 名は overlays/home にだけ）、`deploy.sh` の rollout 待ち、`kcli.sh` に `PORTAL_ORIGIN`。kubeconform 15リソース。イメージを読み取り専用・portal ロールで動かし、プロキシと同じヘッダー（`X-Forwarded-Host` / `-Proto`、Host は Service 名）で同じ origin は 200、別 origin と http の origin は 403 を確認。`overlays/home` に `REPLACE_WITH_` が残っていると `deploy.sh` が止まることを確認。手順は [runbooks/tailscale.md](runbooks/tailscale.md) |
-| 7 | 実機での確認 | 実施中 | 2026-11-06：Tailscale 経由で開き、パスキーで登録・ログインできた（ユーザー1人、パスキー1つ）。ホーム画面への追加・全画面表示、iPad の「画面を消さない」、Tailscale を OFF にすると開けないこと、見た目を確認。残り：奥さんのユーザーの登録と、奥さんの端末からのログイン（M2 の完了条件「夫婦のスマホと iPad から」） |
+| 7 | 実機での確認 | 完了 | 2026-11-06：Tailscale 経由で開き、パスキーで登録・ログインできた（ユーザー1人、パスキー1つ）。ホーム画面への追加・全画面表示、iPad の「画面を消さない」、Tailscale を OFF にすると開けないこと、見た目を確認。2026-11-11：ユーザーの判断で完了とした。2人目の登録と端末の設定は、あとでユーザーが行う（`scripts/kcli.sh user add` → `invite`） |
 
 ## M5 バックアップ＋リストア確認（M2 と並行）
 
 | # | 単位 | 状態 | メモ |
 |---|---|---|---|
 | 1 | バックアップ（system_status、イメージ、CronJob、ホームのアラート、リストアの確認スクリプト） | 完了 | `drizzle/0005`・`0006`、`docker/backup/`、`deploy/k8s/base/backup.yaml`、`scripts/restore-test.sh`。テスト：`app-schema`（backup だけが system_status を書ける）、`home-alerts`・`home-data`（バックアップのアラート）、`npm test` 90件。ローカルで E2E：一時DBに backup ロールで接続 → ローカルの restic リポジトリへ（日曜・1日の prune と check も）→ system_status が ok、パスワード違いで `failed at restic_init` → `restore-test.sh` で件数が一致し、コンテナが残らない。kubeconform 10リソース |
-| 2 | 本番での確認（S3 に上がる、別環境に戻せる） | 未着手 | 手順は [runbooks/backup-setup.md](runbooks/backup-setup.md)（AWS の準備はユーザー作業） |
+| 2 | 本番での確認（S3 に上がる） | 完了 | 2026-11-11：S3・IAM・`backup` Secret を用意し、`12144cb` をデプロイ。手で動かした1回目が成功し、`app.system_status` が ok（snapshot 582bb236、120 KiB）。別環境への復元の確認はしない（[decisions.md](decisions.md) 2026-11-11） |
 
 ## M3 チャット（読み取りツールのみ）
 
@@ -68,8 +68,12 @@
 | 4 | チャットの API（SSE）と画面 | 完了 | `src/routes/api/chat/`、`src/routes/chat/`、`src/lib/components/chat/ChatView.svelte`、`AppHeader.svelte`、`src/lib/sse.ts`、`chat/view.ts`、`portal/claude.ts`。テスト：`sse`・`chat-view`・`portal-healthz`（API キーとモデルの設定）。`npm test` 145件。`node build` の SDK の向き先を Anthropic の形式で返す偽のサーバーにして E2E：tool_use → 回答が SSE で届く、症状の語で Sonnet＋振り替えの beta ヘッダー＋`fallbacks: default` に切り替わって維持、履歴の保存と再表示（送信日時は出さない）、他人の会話は error / 404、不正な本文は 400、利用量の記録。サーバー側の描画で履歴が出ないのを見つけて直した（ヘッドレスの Chrome で確認） |
 | 5 | 設定画面（メモを渡すか・今月の利用額） | 完了 | `src/routes/settings/`、`domain/read/settings.ts`、ヘッダーに「設定」。`test/settings.test.ts`（JST の月の境界、portal ロールで切り替えて押した人を残す、自分の有効なパスキーだけ）。`npm test` 148件。`node build` で ON への切り替えが 200、他サイトからのフォーム POST は 403 で設定が変わらないこと、画面をヘッドレスの Chrome で確認 |
 | 6 | K8s（API キーの Secret・外向き 443） | 完了 | Deployment に `ANTHROPIC_API_KEY`（Secret `anthropic`、optional）、NetworkPolicy `baby-portal` に外向き 443、`secrets.example.yaml` に雛形。kubeconform 15リソース。手順は [runbooks/chat-setup.md](runbooks/chat-setup.md) |
-| 7 | 実際の Claude での確認 | 未着手 | ユーザー作業：[runbooks/chat-setup.md](runbooks/chat-setup.md) の 1〜4 |
+| 7 | 実際の Claude での確認 | 完了 | 2026-11-08：API キーの Secret を追加し、ローカル（compose）で本物の API を使って動作を確認した。2026-11-11：`12144cb` をクラスタにデプロイし、ユーザーが [runbooks/chat-setup.md](runbooks/chat-setup.md) 4 を確認した |
 
-## M4・M6
+## M4 健康記録＋確認カード
 
 未着手。
+
+## M6 MCP アダプタ
+
+やらない（[decisions.md](decisions.md) 2026-11-11）。

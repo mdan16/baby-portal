@@ -87,7 +87,7 @@ kubectl -n baby-portal delete job backup-first
 
 初回は restic のリポジトリを作る（`restic init`）。2回目からはスナップショットが増えていく。
 
-## 6. 戻せることを確かめる（M5 の完了条件）
+## 6. 戻せることを確かめる（任意）
 
 ```sh
 export RESTIC_REPOSITORY=s3:s3.ap-northeast-1.amazonaws.com/$BUCKET
