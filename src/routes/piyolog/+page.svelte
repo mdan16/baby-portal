@@ -41,10 +41,10 @@
             </dd>
           </div>
           <div>
-            <dt>境界</dt>
+            <dt>フィードの始まり</dt>
             <dd>
               {#if data.status.boundary}
-                {jstStamp(data.status.boundary)}<br /><span class="muted small">これより前はテキストから取り込みます</span>
+                {jstStamp(data.status.boundary)}<br /><span class="muted small">これより前はテキストから取り込み、これ以降はフィードに無い記録だけをテキストで補います</span>
               {:else}
                 まだ取得していません
               {/if}
@@ -129,7 +129,7 @@
   }
   .status div {
     display: grid;
-    grid-template-columns: 6.5rem 1fr;
+    grid-template-columns: 8rem 1fr;
   }
   .status dt {
     color: var(--muted);
