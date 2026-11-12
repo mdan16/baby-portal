@@ -211,7 +211,7 @@ describe('振り分けと単価', () => {
   });
 
   test('ツールの定義：最後だけに cache_control、入力は JSON Schema', () => {
-    expect(TOOL_DEFS.filter((t) => t.cache_control).map((t) => t.name)).toEqual(['get_feed_status']);
+    expect(TOOL_DEFS.filter((t) => t.cache_control).map((t) => t.name)).toEqual(['search_health']);
     expect(TOOL_DEFS[1]!.input_schema).toMatchObject({ type: 'object', required: ['from', 'to'] });
   });
 });

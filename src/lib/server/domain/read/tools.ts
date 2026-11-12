@@ -2,6 +2,7 @@
 import type postgres from 'postgres';
 import { z } from 'zod';
 import { addDays, daysBetween, jstDateOf, jstIso, jstStartOf } from '../time.ts';
+import { HEALTH_READ_TOOLS } from '../health/tools.ts';
 import { alertsFor } from './alerts.ts';
 
 type Sql = postgres.Sql | postgres.TransactionSql;
@@ -293,6 +294,8 @@ export const READ_TOOLS: ReadTool[] = [
       };
     },
   },
+  // 健康記録（M4。既存の並びを変えないよう最後に足す）
+  ...HEALTH_READ_TOOLS,
 ];
 
 export type ToolOutcome = { ok: true; result: unknown } | { ok: false; error: string };
