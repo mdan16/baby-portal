@@ -81,7 +81,7 @@
 | 4 | 健康記録の読み取りツール | 完了 | `domain/health/tools.ts`（`READ_TOOLS` の最後に2つ）、システムプロンプトと設定画面の説明に健康記録のことを追加。`test/chat-tools.test.ts`（並び、プロフィールの区分と形、検索のテキスト・タグ・エスケープ・削除済み・別の子ども・メモの設定が OFF でも返る）、`test/chat-loop.test.ts`（cache_control が最後のツールに付く）。`npm test` 168件 |
 | 5a | 提案と確認：テーブル・ツール・確定のドメイン | 完了 | `drizzle/0011`（`app.pending_records`）、`domain/health/propose.ts`・`pending.ts`、書き込みの関数をトランザクションの中でも使えるように（セーブポイント）、`chat/store.ts` の `toApiMessages`（知らせを次の発言に付ける）、ループでツールの実行と保存を1トランザクションに。`test/health-pending.test.ts`（提案の検証・子どもの解決・訂正の版、保存・修正して保存・取り消し・二重の確定・版の衝突・押した人・知らせ、履歴への知らせの付け方、ループの pending イベントと is_error）、`test/chat-loop.test.ts`（ツールの並びと required）。`npm test` 181件 |
 | 5b | 提案と確認：API・確認カード・確認待ちの画面・プロンプト | 完了 | `domain/health/card.ts`・`pending-api.ts`、`/api/pending/[id]/confirm`・`cancel`、`components/health/PendingCard.svelte`、チャットの SSE `pending`（カードを引いてから順番どおりに送る）と履歴のカード、`/health/pending`、ホームと健康記録の一覧に「確認待ち◯件」、プリセット「受診を記録」、システムプロンプトの「健康記録の保存」。保存したあとのカードは、保存した版（修正したならその値）を出す。`test/health-card.test.ts`（カードの項目・訂正の今の値・修正して保存したあとの値、一覧と件数、履歴へのカード、API の状態コード）。`npm test` 187件、`npm run build`。開発サーバーと偽の Anthropic API で E2E：発言 → `pending` イベントでカード → ホームに確認待ち1件 → フォーム形式は 400 → 保存 200・二重の保存 409 → 次の発言の先頭に「[システム] …を保存しました」が付いて Claude に届く。ヘッドレス Chrome でカードの表示と、「修正」→ 値を変えて保存 → 修正した値で保存されることを確認 |
-| 6 | 本番での確認 | 未着手 | ユーザー作業 |
+| 6 | 本番での確認 | 完了 | 2026-11-12：`516e705` をクラスタにデプロイ（migrate で 0009〜0011 を適用）。ユーザーが本番のチャットで受診を話し、確認カードから保存できたことを確認した |
 
 ## M6 MCP アダプタ
 
