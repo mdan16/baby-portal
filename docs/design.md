@@ -504,9 +504,71 @@ feed_fetches に1行（成功・失敗とも。skipped は書かない）
 | `child add --slug <slug> --name <表示名> [--birth-date YYYY-MM-DD]` | 子どもを登録し、feed_state も作る |
 | `feed rotated --child <slug> --issued-at YYYY-MM-DD` | URL差し替えの記録。`url_issued_at` を更新し、`consecutive_failures`・`next_allowed_at`・`last_error_code` をリセットする |
 | `feed status` | 子どもごとの feed_state と、直近の取得結果を表示する（URLは表示しない） |
+| `piyolog import --child <slug> [--dry-run]` | 標準入力のテキストのエクスポートを取り込む（4.2.3） |
 
 - 引数の解析は `node:util` の `parseArgs`。招待の発行（`invite`）は M2 で追加する
 - クラスタでは使い捨ての Pod で実行する：`kubectl -n baby-portal run cli --rm -it --restart=Never --image=<イメージ> --overrides=<app_owner の Secret を env に入れる指定> -- node dist/cli.js ...`。毎回書かずに済むよう `scripts/kcli.sh` にまとめる
+
+### 4.2.3 テキストのエクスポートの取り込み（`piyolog/text-export.ts`・`piyolog/import.ts`）
+
+フィードは直近24時間しか返さないので、ポーラーを動かす前の記録は、アプリの「テキストで出力」（月ごと）を手で取り込む。
+
+**入力の形式**（実物の3か月分で確認した範囲）
+
+```
+【ぴよログ】2026年11月
+----------
+2026/11/1(日)
+<子どもの名前> (1か月16日)
+
+00:15   うんち (多め/やわらかめ/橙)   メモ
+05:10   母乳 左 5分 → 右 6分
+...
+母乳合計　　   左 34分 / 右 31分      ← ここからその日の合計
+ミルク合計　   3回 180ml
+...
+<日記の本文>                        ← 合計のあとから次の区切りまで
+----------
+```
+
+- 記録の行：`HH:MM` + 3つの空白 + 項目 + （3つの空白 + メモ）。日時はその日の JST
+- メモは次の行に続くことがある（空行を含む）。次の記録の行か合計の行までをメモとし、改行でつなぎ、末尾の空白・空行を除く
+- 合計の行（`…合計`）は読み捨てる（ビューで計算できる）。合計のあとの日記はフィードにも無いので取り込まない（行数だけ数えて表示する）
+- 子どもの名前の行は読み捨てる。名前が日によって違う（複数の子ども）ときはエラーにする
+- 区切り（`----------` で始まる行）と見出し（`【ぴよログ】`）は読み捨てる。複数のファイルをつないだ入力（末尾に改行が無く、区切りと次の見出しが1行になる）も読める
+
+**項目 → type と正規化列**（フィードと同じ形の raw を作り、`parseFeed` の正規化と同じ列にする）
+
+| 項目 | type | 値 |
+|---|---|---|
+| `ミルク Nml` / `搾母乳 Nml` / `搾乳 Nml` / `のみもの Nml` | Formula / ExpressedBreastMilk / Pumping / Drink | `value: {value: N, unit: ml}`。0 は省略（フィードと同じ） |
+| `体温 N°C` / `体重 Nkg` / `身長 Ncm` / `頭囲 Ncm` / `胸囲 Ncm` | Temperature / Weight / Height / Head / Chest | `celsius` / `kg` / `cm` |
+| `母乳 左 A分 → 右 B分` | BreastFeeding | `leftTime`・`rightTime` は分×60 秒（0 は省略）。`→` は左から右（`last: right`）、`←` は右から左（`last: left`）、`/` と片側だけは `last` なし。`母乳 母乳` は時間なし |
+| `うんち (…)` | Poop | 括弧の中を `/` で分け、量（ちょこっと・ちょっと / 少なめ / ふつう / 多め）→ 硬さ（下痢 / やわらかめ / ふつう / かため）→ 色（白 / 黄 / 橙 / 茶 / 緑 / 赤 / 黒）の順に、前の項目より後ろで最初に当てはまるものへ入れる。括弧で囲まれた語（`(ふつう)`）は硬さとする |
+| `寝る` / `起きる` | Sleep / WakeUp | `(2時間25分)`・`( ! )` は読み捨てる（睡眠はビューで計算する） |
+| `おしっこ` `お風呂` `吐く` `発疹` `離乳食` `おやつ` `ごはん` `せき` `けが` `くすり` `病院` `さんぽ` `予防接種` `できた` `その他` `メモ` | Pee / Bath / Vomiting / Rash / Solid / Snack / Meal / Cough / Injury / Medicine / Hospital / Walking / Vaccine / Milestone / Other / Memo | なし |
+| `カスタムN` | CustomN | なし |
+
+- 知らない項目・読めない値（足サイズを含む。実物の形式を見ていないため）があれば、行番号と項目名を出して**全体を取り込まない**（一部だけ入れると、あとで直したときに混ざるため）。メモの中身はエラーに出さない
+
+**event_id**：`text:<JSTの日時 YYYY-MM-DDTHH:MM>:<type>:<n>`（n は同じ分・同じ type の中での出現順。1から）
+
+- 同じファイルを何度取り込んでも同じ行になる。メモや値を直して出し直したら、同じ行が更新される
+- フィードの event_id と区別するため `text:` で始める
+
+**取り込む範囲**：その子どもの、成功した取得（`feed_fetches` の `error_code is null`）の最も古い `range_from` より前だけ
+
+- それ以降はフィードの記録が正なので、テキストからは入れない（同じ記録が二重になるため）。数だけ表示する
+- 成功した取得が無ければ全部を入れる
+
+**`importTextExport(sql, childId, events, now)`**（1トランザクション。`app_owner` の CLI から呼ぶ）
+
+1. 範囲より前の記録を、フィードの同期と同じ upsert（`syncFeed` から切り出した `upsertEvents`）で入れる
+2. 入力に含まれる日（JST）のうち範囲より前の部分で、`text:` で始まり、今回の入力に無い行を論理削除する（アプリで消した記録を出し直した場合）。フィードの行には触れない
+3. 件数（新規・変更・削除・復活・範囲外で入れなかった数・日記の行数）と、type ごとの件数を返す
+
+- `--dry-run` は同じ処理をして件数を出し、ロールバックする
+- 本番：`cat <ファイル...> | scripts/kcli.sh piyolog import --child <slug> --dry-run`（kcli は標準入力を Pod に渡す）。ファイルは個人情報なのでリポジトリに置かない。テストのフィクスチャは架空のデータで作る
 
 ### 4.3 秘密URLの扱い
 
