@@ -1000,6 +1000,72 @@ M4 の完了条件（requirements.md 6）：チャットから受診・既往歴
 - システムプロンプト：健康記録（既往歴・受診・薬・アレルギー・予防接種・メモ）もツールで調べられること、病気や薬について聞かれたらまず `get_health_profile` を呼ぶことを足す。保存は単位5まではできないので、その文はそのまま
 - テスト：`test/chat-tools.test.ts` にツールの並び（既存の7つのあとに2つ）、プロフィールの区分と形、検索（テキスト・タグ・エスケープ・削除済み・別の子ども・メモの設定が OFF でも返る）
 
+#### 6.7.5 提案と確認（M4 単位5）
+
+6.5 の確認フローを、次のとおりに作る。大きいので 5a（テーブル・ツール・確定のドメイン）と 5b（API・確認カード・確認待ちの画面・プロンプト）に分けて実装する。
+
+テーブル（`app.pending_records`。3.4 の列を次のとおりに決める）：
+
+```sql
+create table app.pending_records (
+  id                 bigserial primary key,
+  conversation_id    bigint not null references app.conversations,
+  tool_use_id        text not null unique,
+  kind               text not null,            -- condition など（6.7.1）
+  action             text not null,            -- create | update
+  child_id           smallint not null references piyolog.children,
+  record_id          bigint,                   -- update のとき
+  expected_version   int,                      -- update のとき。提案した時点の版
+  payload            jsonb not null,           -- create は全項目、update は変える項目だけ（どちらも検証済み）
+  reason             text,                     -- update の理由
+  status             text not null default 'pending',  -- pending | confirmed | cancelled
+  edited             boolean not null default false,
+  resolved_by        smallint references app.users,
+  resolved_at        timestamptz,
+  resolved_record_id bigint,
+  created_at         timestamptz not null default now()
+);
+```
+
+- 権限：portal は既定どおり SELECT / INSERT / UPDATE（物理削除なし）
+- 確認待ちは夫婦で共有する（健康記録が共有なので）。会話は各自のものだが、確認待ちの一覧（`/health/pending`）からは、どちらでも保存・取り消しできる
+
+ツール（`src/lib/server/domain/health/propose.ts`。`READ_TOOLS` のあとに並べ、最後のツールに `cache_control`）：
+
+| ツール | 入力 |
+|---|---|
+| `propose_condition` / `propose_visit` / `propose_medication` / `propose_allergy` / `propose_vaccination` / `propose_note` | `child?`（子どもの表示名。1人なら省略できる）＋その種類の項目（6.7.1。必須以外は省略できる。参照は `get_health_profile` の `id`） |
+| `propose_correction` | `kind`、`id`、`version`（`get_health_profile` / `search_health` の値）、`changes`（変える項目だけ）、`reason?` |
+
+- ツールの入力の JSON Schema は種類の定義から別に作る（検証用のスキーマは変換を含むので JSON Schema にできない）。値の検証は 6.7.1 のスキーマで行い、失敗は `is_error` の tool_result で理由を返す（Claude が直して呼び直す）
+- `propose_correction` は、提案の時点で記録が無い・削除済み・版が違えば `is_error` で返す（最新を取り直させる）
+- 結果：`{ pending_id, status: 'awaiting_user_confirmation' }`。Claude には「ユーザーが画面の確認カードで保存するまで、保存されていない」と伝える
+- 提案の INSERT は、そのラウンドの assistant と tool_result の保存と**同じトランザクション**で行う（ツールの実行を1つのトランザクションに入れる。読み取りツールも同じ接続で動く）
+- 提案の進捗の表示は「記録の内容をまとめています」
+
+確定（`src/lib/server/domain/health/pending.ts`）：
+
+| 関数 | 中身 |
+|---|---|
+| `confirmPending(sql, { id, by, values? })` | 1トランザクションで：確認待ちの行を `for update` で固定（`pending` 以外は `PendingResolved`）→ `values`（フォームの全項目。修正したとき）があれば、create はそれを、update は今の行と比べて変わった項目を使い、`edited = true` → `createRecord` / `updateRecord`（`source = chat`、`pendingId`、`recorded_by` / `changed_by` は押した人）→ 行を `confirmed` にして `resolved_*` を入れる → 会話に `event` のメッセージを足す |
+| `cancelPending(sql, { id, by })` | `cancelled` にして `event` を足す |
+
+- 書き込みの関数（6.7.1）は、渡された接続がトランザクションならセーブポイントで、そうでなければ新しいトランザクションで動くようにする
+- `event` のメッセージ：`role = 'event'`、content は `[{ type: 'text', text: '[システム] 受診（2026-11-03 みどり小児科）の記録#12 を保存しました' }]`（取り消しは「取り消しました」、修正して保存は「修正して保存しました」）
+- Claude に送る履歴を作るとき、`event` は、それより後の最初の「発言の user メッセージ」（tool_result ではないもの）の先頭に text として入れる。並びは保存した順のままで、前に送った部分を変えない（キャッシュと thinking のため）。確認が会話の途中（ツールのラウンドの間）に来ても、次の発言に付く
+- 版の衝突（提案のあとに記録が変わった）は `VersionConflict` を返し、確認待ちのまま残す。画面は「記録が先に変更されました。取り消してから、もう一度チャットで頼んでください」と出す
+
+API と画面（5b）：
+
+- `POST /api/pending/[id]/confirm`（JSON：`{ values?: Record<string, string> }`）、`POST /api/pending/[id]/cancel`。返すのは更新後のカード。`content-type` が JSON 以外は 400。検証の失敗は 400 で項目ごとの理由、解決済みは 409、版の衝突は 409
+- カードのデータ（`pendingCard`）：種類の名前、`create` / `update`、子どもの名前、項目ごとの表示（update は変わる項目に「今 → 新」）、フォーム用の項目の定義と値（create は提案の値、update は今の行に変更を重ねた値）、状態、保存した記録へのリンク
+- SSE に `pending` イベント（カードのデータ）を足す。チャットの画面は、ツールのあとにカードを出す。保存済みの会話を開いたときも、`tool_use` の `tool_use_id` から確認待ちの行を引いてカードを出す
+- カード（`src/lib/components/health/PendingCard.svelte`）：「◯◯を記録しますか？」／「◯◯を訂正しますか？」、項目、［保存］［修正］［取り消し］。［修正］は 6.7.2 のフォームを開き、その値で保存する。結果に応じて「保存しました（記録を見る）」「取り消しました」を出す
+- `/health/pending`：確認待ち（`pending`）のカードを古い順に出す。どちらのユーザーでも保存・取り消しできる。会話へのリンクは出さない（会話は各自のもの）
+- ホーム：確認待ちがあれば、上部に「確認待ちの記録が◯件あります」（`/health/pending` へのリンク）。健康記録の一覧にも同じものを出す
+- システムプロンプトの「いまは記録を読むことだけができます」を、次に置き換える：記録したいと言われたら propose_* で提案する／ユーザーが言ったことだけを入れ、推測で埋めない。足りない必須の項目は聞く／「かもしれない」は `certainty = suspected`／保存はユーザーが確認カードで押すまで終わらないことを伝え、保存したと言わない／訂正は `get_health_profile` か `search_health` で id と version を確かめてから `propose_correction`／`[システム]` で始まる文は、確認カードの結果の知らせ／ぴよログに Hospital・Medicine・Vaccine の記録があって対応する健康記録が無ければ、記録するか聞く
+- テスト：提案（検証・子どもの解決・版の確認・トランザクション）、確定（保存・修正して保存・取り消し・二重の確定・版の衝突・押した人）、`event` の履歴への入れ方（途中に来た場合を含む）、ループ（提案のツールで `pending` イベントが出て、tool_result に pending_id が入る）、API（JSON 以外・解決済み）、カードの組み立て
+
 ## 7. インフラ（K8s）
 
 ### 7.1 PostgreSQL
