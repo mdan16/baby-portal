@@ -75,7 +75,7 @@
 | 5 | 設定画面（メモを渡すか・今月の利用額） | 完了 | `src/routes/settings/`、`domain/read/settings.ts`、ヘッダーに「設定」。`test/settings.test.ts`（JST の月の境界、portal ロールで切り替えて押した人を残す、自分の有効なパスキーだけ）。`npm test` 148件。`node build` で ON への切り替えが 200、他サイトからのフォーム POST は 403 で設定が変わらないこと、画面をヘッドレスの Chrome で確認 |
 | 6 | K8s（API キーの Secret・外向き 443） | 完了 | Deployment に `ANTHROPIC_API_KEY`（Secret `anthropic`、optional）、NetworkPolicy `baby-portal` に外向き 443、`secrets.example.yaml` に雛形。kubeconform 15リソース。手順は [runbooks/chat-setup.md](runbooks/chat-setup.md) |
 | 7 | 実際の Claude での確認 | 完了 | 2026-11-08：API キーの Secret を追加し、ローカル（compose）で本物の API を使って動作を確認した。2026-11-11：`12144cb` をクラスタにデプロイし、ユーザーが [runbooks/chat-setup.md](runbooks/chat-setup.md) 4 を確認した |
-| 8 | スマホで横にスクロールする | 完了 | 会話の一覧の長い題名で `/chat` の列が画面より広がっていた。`src/routes/chat/+page.svelte`・`[id]/+page.svelte` の列を `minmax(0, 1fr)` に。同じ CSS をヘッドレス Chrome の幅 375px で測り、長い題名で 545px → 375px になることを確認。`npm run check`、`npm test` 228件 |
+| 8 | スマホで横にスクロールする | 完了 | 会話の一覧の長い題名で `/chat` の列が画面より広がっていた。`src/routes/chat/+page.svelte`・`[id]/+page.svelte` の列を `minmax(0, 1fr)` に。同じ CSS をヘッドレス Chrome の幅 375px で測り、長い題名で 545px → 375px になることを確認。`npm run check`、`npm test` 228件。2026-11-12 に本番へデプロイ（イメージ `bd83635`）。portal の rollout と `/healthz` 200、配信している CSS に `minmax(0, 1fr)` が入っていることを確認。実機での見た目は未確認（ユーザーが確認する） |
 
 ## M4 健康記録＋確認カード
 
