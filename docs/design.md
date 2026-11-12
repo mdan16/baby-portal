@@ -893,6 +893,58 @@ Claude → propose_*（tool_use）
 - 各レスポンスの `usage` を `api_usage` に記録する。単価はモデルごとに設定ファイルに持ち、`cost_usd` を計算する
 - 設定画面に今月の合計を出す。上限そのものは Anthropic Console で設定する
 
+### 6.7 M4 で作るもの
+
+M4 の完了条件（requirements.md 6）：チャットから受診・既往歴・薬を記録できる。画面で一覧・訂正できる。受診用サマリーが出る。次の単位に分けて、単位ごとに設計 → 実装で進める。
+
+| # | 単位 | 中身 |
+|---|---|---|
+| 1 | health のテーブルと書き込み | 6種類の記録・`record_revisions`・権限、種類ごとの zod の定義、作成・訂正・削除（版と楽観ロック）のドメイン関数 |
+| 2 | 健康記録の画面 | `/health`：種類ごとの一覧・追加・訂正・削除・訂正の履歴 |
+| 3 | 受診用サマリーとホームの薬 | `/health/summary`（印刷用 CSS）、ホームの「服薬中の薬」 |
+| 4 | 健康記録の読み取りツール | `get_health_profile`・`search_health` |
+| 5 | 提案と確認 | `pending_records`、`propose_*`、確認カード（保存・修正・取り消し）、結果を Claude に伝える、ホームの「確認待ち◯件」 |
+| 6 | 本番での確認 | デプロイして、実際にチャットから記録する（ユーザー作業） |
+
+当初の設計から変えたところ（[decisions.md](decisions.md) 2026-11-12）：
+
+- 会話の開始時の健康プロフィールを system に入れる（`profile_snapshot`）のはやめる。Claude が必要なときに `get_health_profile` を呼ぶ。system を全会話で同じにしてキャッシュを共有でき、会話の途中で保存した記録も古くならない
+- `propose_condition_status` は作らず、`propose_correction` で状態の変更も扱う
+- `search_history` は、既存の `search_memo`（ぴよログのメモ）はそのままにして、健康記録だけを探す `search_health` として足す
+- タイムライン（`/timeline`）は M4 に含めない
+
+#### 6.7.1 health のテーブルと書き込み（M4 単位1）
+
+テーブルは 3.3 のとおり。ただし次のとおりに決める。
+
+- `recorded_by` は `smallint`（`app.users.id` に合わせる）。`recorded_by` は**最初に記録した人**、版ごとの変更者は `record_revisions.changed_by`
+- 列の型：日付は `date`（JST の日付）、テキストは `text`、`status`・`certainty` は check 制約で値を固定する
+  - `conditions.status`：`treating`（治療中）/ `observing`（経過観察）/ `resolved`（治った）
+  - `certainty`（conditions・allergies）：`diagnosed`（診断あり）/ `suspected`（疑い）
+- 必須の列：conditions `name`、visits `visit_date`、medications `name`、allergies `target`、vaccinations `vaccine_name`・`vaccinated_on`、notes `body`。それ以外は NULL を許す（言われていないことは埋めない）
+- 参照：`visits.condition_id` → conditions、`medications.visit_id` → visits（どちらも任意）。`child_id` → piyolog.children
+- インデックス：各テーブルに `(child_id)` と、一覧の並び順の日付
+- 権限（`drizzle/` の権限のマイグレーション）：portal は health の各テーブルに SELECT / INSERT / UPDATE（既定どおり。DELETE は無し）。`record_revisions` は **SELECT / INSERT だけ**（UPDATE を外す）。backup は既存の `pg_read_all_data` で読める
+
+種類の定義（`src/lib/server/domain/health/kinds.ts`）：
+
+- 種類 `condition` / `visit` / `medication` / `allergy` / `vaccination` / `note` ごとに、テーブル名、日本語の名前（「既往歴」など）、項目の一覧（列名・日本語のラベル・型 `text` / `longtext` / `date` / `int` / `enum` / `tags` / `ref`・必須か・選択肢）、一覧の並び順の列、見出しにする列を1か所に書く
+- zod のスキーマ（作成用・訂正用）はこの定義から作る。画面のフォーム、チャットのツール、ドメイン関数が同じ定義を使う
+- 文字列は前後の空白を取り、空文字は NULL にする。テキストは2000文字まで、日付は `YYYY-MM-DD` の実在する日
+
+ドメイン関数（`src/lib/server/domain/health/write.ts`）。どれも1トランザクションで本テーブルと `record_revisions` を書く。
+
+| 関数 | 中身 |
+|---|---|
+| `createRecord(sql, { kind, childId, data, by, source, pendingId? })` | 検証 → INSERT（version 1）→ revisions に `op = create`、`data` は行全体 |
+| `updateRecord(sql, { kind, id, expectedVersion, changes, by, reason?, pendingId? })` | 検証（訂正用。変える項目だけ）→ `update ... set version = version + 1 where id = $1 and version = $expected and deleted_at is null` → 0 行なら `VersionConflict`（他の人が先に変えた）か `RecordNotFound` → revisions に `op = update` |
+| `deleteRecord(sql, { kind, id, expectedVersion, by, reason? })` | 論理削除（`deleted_at = now()`、version + 1）→ revisions に `op = delete` |
+
+- テーブル名と列名は種類の定義からだけ組み立てる（入力から SQL の識別子を作らない）
+- 参照の列（`condition_id` など）は、同じ子どもの削除されていない記録だけを許す
+- 版の履歴の読み取り `recordHistory(sql, kind, id)` も置く（画面の訂正の履歴で使う）
+- テスト（実物の DB）：作成・訂正・削除で revisions が版ごとに1行ずつ増える／古い版での訂正は `VersionConflict` で、本テーブルも revisions も変わらない／portal は revisions を UPDATE・DELETE できない、health の各テーブルを DELETE できない／必須項目の欠け・不正な日付・選択肢以外の値は拒む／別の子どもの記録は参照できない
+
 ## 7. インフラ（K8s）
 
 ### 7.1 PostgreSQL
