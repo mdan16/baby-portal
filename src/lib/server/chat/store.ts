@@ -38,7 +38,36 @@ export async function setTier(sql: Sql, id: number, tier: Tier, now: Date) {
   await sql`update app.conversations set model_tier = ${tier}, updated_at = ${now} where id = ${id}`;
 }
 
-export type StoredMessage = { seq: number; role: 'user' | 'assistant'; content: Anthropic.Beta.BetaContentBlockParam[]; model: string | null };
+// event：確認カードの結果の知らせ（6.7.5）。Claude には次の発言に付けて送る
+export type StoredMessage = {
+  seq: number;
+  role: 'user' | 'assistant' | 'event';
+  content: Anthropic.Beta.BetaContentBlockParam[];
+  model: string | null;
+};
+
+type ApiMessage = { role: 'user' | 'assistant'; content: Anthropic.Beta.BetaContentBlockParam[] };
+
+// Claude に送る履歴。event は、それより後の最初の「発言」（tool_result ではない user）の先頭に入れる。
+// 並びは保存した順のままなので、前に送った部分は変わらない（キャッシュと thinking のため）
+export function toApiMessages(messages: StoredMessage[]): ApiMessage[] {
+  const out: ApiMessage[] = [];
+  let events: Anthropic.Beta.BetaContentBlockParam[] = [];
+  for (const m of messages) {
+    if (m.role === 'event') {
+      events.push(...m.content);
+      continue;
+    }
+    const isUtterance = m.role === 'user' && m.content.some((b) => b.type === 'text');
+    if (isUtterance && events.length > 0) {
+      out.push({ role: 'user', content: [...events, ...m.content] });
+      events = [];
+    } else {
+      out.push({ role: m.role, content: m.content });
+    }
+  }
+  return out;
+}
 
 export async function loadMessages(sql: Sql, conversationId: number): Promise<StoredMessage[]> {
   return sql<StoredMessage[]>`
@@ -50,7 +79,7 @@ export async function loadMessages(sql: Sql, conversationId: number): Promise<St
 export async function appendMessages(
   sql: Sql,
   conversationId: number,
-  items: { role: 'user' | 'assistant'; content: unknown; model?: string | null }[],
+  items: { role: StoredMessage['role']; content: unknown; model?: string | null }[],
   now: Date,
 ) {
   const [last] = await sql<{ seq: number | null }[]>`

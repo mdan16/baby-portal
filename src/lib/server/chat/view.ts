@@ -1,4 +1,5 @@
 // 保存した履歴を画面に出す形にする（docs/design.md 6.0.4）
+import { PROPOSE_TOOLS } from '../domain/health/propose.ts';
 import { READ_TOOLS } from '../domain/read/tools.ts';
 import type { StoredMessage } from './store.ts';
 
@@ -6,7 +7,7 @@ export type Bubble = { role: 'user'; text: string } | { role: 'assistant'; text:
 
 // 「◯◯を調べています」→「◯◯を調べました」
 export function doneLabel(toolName: string): string {
-  const progress = READ_TOOLS.find((t) => t.name === toolName)?.progress ?? '調べています';
+  const progress = [...READ_TOOLS, ...PROPOSE_TOOLS].find((t) => t.name === toolName)?.progress ?? '調べています';
   return progress.replace(/ています$/, 'ました');
 }
 
@@ -16,6 +17,7 @@ export function toBubbles(messages: StoredMessage[]): Bubble[] {
   const out: Bubble[] = [];
   for (const m of messages) {
     const blocks = m.content as Block[];
+    if (m.role === 'event') continue; // 確認カードの結果はカードの側に出す
     if (m.role === 'user') {
       // tool_result だけの user メッセージは出さない。発言は最後の text（先頭は送信日時）
       const texts = blocks.filter((b) => b.type === 'text');

@@ -20,6 +20,12 @@ export type Source = 'chat' | 'manual' | 'piyolog';
 export type RecordRow = Record<string, unknown> & { id: number; version: number; child_id: number };
 
 type Tx = postgres.TransactionSql;
+export type Db = postgres.Sql | postgres.TransactionSql;
+
+// トランザクションの中ならセーブポイントで、そうでなければ新しいトランザクションで動かす（6.7.5）
+function inTx<T>(sql: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return ('savepoint' in sql ? sql.savepoint(fn) : sql.begin(fn)) as Promise<T>;
+}
 
 // 識別子は種類の定義からだけ作る
 const table = (tx: Tx, kind: Kind) => tx(`health.${KINDS[kind].table}`);
@@ -71,11 +77,11 @@ async function lockRow(tx: Tx, kind: Kind, id: number, expectedVersion: number) 
 }
 
 export async function createRecord(
-  sql: postgres.Sql,
+  sql: Db,
   o: { kind: Kind; childId: number; data: unknown; by: number; source: Source; pendingId?: number | null },
 ): Promise<RecordRow> {
   const data = parse(createSchema(o.kind), o.data);
-  return sql.begin(async (tx) => {
+  return inTx(sql, async (tx) => {
     const [child] = await tx`select 1 from piyolog.children where id = ${o.childId}`;
     if (!child) throw new InvalidRecord(['子どもが見つかりません']);
     await checkRefs(tx, o.kind, o.childId, data);
@@ -91,7 +97,7 @@ export async function createRecord(
 }
 
 export async function updateRecord(
-  sql: postgres.Sql,
+  sql: Db,
   o: {
     kind: Kind;
     id: number;
@@ -103,7 +109,7 @@ export async function updateRecord(
   },
 ): Promise<RecordRow> {
   const changes = parse(updateSchema(o.kind), o.changes);
-  return sql.begin(async (tx) => {
+  return inTx(sql, async (tx) => {
     const cur = await lockRow(tx, o.kind, o.id, o.expectedVersion);
     await checkRefs(tx, o.kind, cur.child_id, changes);
     const [ret] = await tx<{ row: RecordRow }[]>`
@@ -121,10 +127,10 @@ export async function updateRecord(
 
 // 論理削除。版を1つ進めて履歴に残す
 export async function deleteRecord(
-  sql: postgres.Sql,
+  sql: Db,
   o: { kind: Kind; id: number; expectedVersion: number; by: number; reason?: string | null },
 ): Promise<RecordRow> {
-  return sql.begin(async (tx) => {
+  return inTx(sql, async (tx) => {
     await lockRow(tx, o.kind, o.id, o.expectedVersion);
     const [ret] = await tx<{ row: RecordRow }[]>`
       with del as (
@@ -147,7 +153,7 @@ export type Revision = {
   reason: string | null;
 };
 
-export async function recordHistory(sql: postgres.Sql, kind: Kind, id: number): Promise<Revision[]> {
+export async function recordHistory(sql: Db, kind: Kind, id: number): Promise<Revision[]> {
   return sql<Revision[]>`
     select r.version, r.op, r.data, u.display_name as "changedBy", r.changed_at as "changedAt", r.reason
     from health.record_revisions r join app.users u on u.id = r.changed_by

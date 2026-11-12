@@ -79,7 +79,7 @@
 | 2 | 健康記録の画面 | 完了 | `src/routes/health/`、`components/health/RecordForm.svelte`、`domain/health/read.ts`・`form.ts`・`page.ts`、ヘッダーに「健康」。`test/health-read.test.ts`（一覧の並び・削除済みと別の子どもを出さない、参照の選択肢と見出し、履歴の差分の日本語、フォームの値の変換と比較、項目ごとの理由）。`npm test` 164件。開発サーバーで E2E：パスキーでログイン → 追加（303）・不正な日付（400）・訂正・古い版での訂正（409）・変更なし（400）・薬から受診を参照・削除（詳細は「削除済み」と履歴、一覧から消える）・知らない種類（404）。ヘッドレス Chrome で「訂正する」→ 保存が `use:enhance` で動き、履歴に理由と差分が出ることを確認。狭い画面でヘッダーが折り返さないように直した。訂正の理由・版の入力は、項目（`visits.reason`）とぶつからないよう `_reason`・`_version` にした |
 | 3 | 受診用サマリーとホームの薬 | 完了 | `domain/health/summary.ts`、`src/routes/health/summary/`、ホームのカードに「服薬中の薬」。`test/health-summary.test.ts`（区分ごとの条件・期間の境界の日・削除済み・別の子ども・並び、ホームのデータ）。`npm test` 166件。開発サーバーで画面を確認し、印刷のメディアでヘッダーとボタンが消え白地になることを確認 |
 | 4 | 健康記録の読み取りツール | 完了 | `domain/health/tools.ts`（`READ_TOOLS` の最後に2つ）、システムプロンプトと設定画面の説明に健康記録のことを追加。`test/chat-tools.test.ts`（並び、プロフィールの区分と形、検索のテキスト・タグ・エスケープ・削除済み・別の子ども・メモの設定が OFF でも返る）、`test/chat-loop.test.ts`（cache_control が最後のツールに付く）。`npm test` 168件 |
-| 5a | 提案と確認：テーブル・ツール・確定のドメイン | 設計済 | design.md 6.7.5 |
+| 5a | 提案と確認：テーブル・ツール・確定のドメイン | 完了 | `drizzle/0011`（`app.pending_records`）、`domain/health/propose.ts`・`pending.ts`、書き込みの関数をトランザクションの中でも使えるように（セーブポイント）、`chat/store.ts` の `toApiMessages`（知らせを次の発言に付ける）、ループでツールの実行と保存を1トランザクションに。`test/health-pending.test.ts`（提案の検証・子どもの解決・訂正の版、保存・修正して保存・取り消し・二重の確定・版の衝突・押した人・知らせ、履歴への知らせの付け方、ループの pending イベントと is_error）、`test/chat-loop.test.ts`（ツールの並びと required）。`npm test` 181件 |
 | 5b | 提案と確認：API・確認カード・確認待ちの画面・プロンプト | 設計済 | design.md 6.7.5 |
 | 6 | 本番での確認 | 未着手 | ユーザー作業 |
 

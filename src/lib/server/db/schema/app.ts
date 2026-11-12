@@ -1,4 +1,6 @@
+import { sql } from 'drizzle-orm';
 import {
+  check,
   bigint,
   bigserial,
   boolean,
@@ -14,6 +16,8 @@ import {
   timestamp,
   unique,
 } from 'drizzle-orm/pg-core';
+
+import { children } from './piyolog.ts';
 
 export const app = pgSchema('app');
 
@@ -151,3 +155,35 @@ export const settings = app.table('settings', {
   updatedBy: smallint('updated_by').references(() => users.id),
   updatedAt: tstz('updated_at').notNull().defaultNow(),
 });
+
+// チャットが提案した、確認待ちの健康記録（docs/design.md 6.7.5）。夫婦のどちらでも確定できる
+export const pendingRecords = app.table(
+  'pending_records',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    conversationId: bigint('conversation_id', { mode: 'number' })
+      .notNull()
+      .references(() => conversations.id),
+    toolUseId: text('tool_use_id').notNull().unique(),
+    kind: text('kind').notNull(),
+    action: text('action').notNull(),
+    childId: smallint('child_id')
+      .notNull()
+      .references(() => children.id),
+    recordId: bigint('record_id', { mode: 'number' }),
+    expectedVersion: integer('expected_version'),
+    payload: jsonb('payload').notNull(),
+    reason: text('reason'),
+    status: text('status').notNull().default('pending'),
+    edited: boolean('edited').notNull().default(false),
+    resolvedBy: smallint('resolved_by').references(() => users.id),
+    resolvedAt: tstz('resolved_at'),
+    resolvedRecordId: bigint('resolved_record_id', { mode: 'number' }),
+    createdAt: tstz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('pending_records_action_check', sql`${t.action} in ('create', 'update')`),
+    check('pending_records_status_check', sql`${t.status} in ('pending', 'confirmed', 'cancelled')`),
+    index('pending_records_status_idx').on(t.status, t.createdAt),
+  ],
+);

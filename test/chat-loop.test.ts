@@ -211,7 +211,20 @@ describe('振り分けと単価', () => {
   });
 
   test('ツールの定義：最後だけに cache_control、入力は JSON Schema', () => {
-    expect(TOOL_DEFS.filter((t) => t.cache_control).map((t) => t.name)).toEqual(['search_health']);
+    expect(TOOL_DEFS.filter((t) => t.cache_control).map((t) => t.name)).toEqual(['propose_correction']);
     expect(TOOL_DEFS[1]!.input_schema).toMatchObject({ type: 'object', required: ['from', 'to'] });
+    // 読み取りのあとに提案。提案の入力は種類の定義から作り、必須の項目だけが required
+    expect(TOOL_DEFS.map((t) => t.name).slice(9)).toEqual([
+      'propose_condition',
+      'propose_visit',
+      'propose_medication',
+      'propose_allergy',
+      'propose_vaccination',
+      'propose_note',
+      'propose_correction',
+    ]);
+    expect(TOOL_DEFS.find((t) => t.name === 'propose_vaccination')!.input_schema).toMatchObject({
+      required: ['vaccinated_on', 'vaccine_name'],
+    });
   });
 });

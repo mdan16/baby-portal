@@ -1,7 +1,6 @@
 // 健康記録の読み取り（docs/design.md 6.7.2）。行は jsonb で読む（date は YYYY-MM-DD の文字列のまま）
-import type postgres from 'postgres';
 import { KINDS, type Field, type Kind } from './kinds.ts';
-import { recordHistory, type RecordRow } from './write.ts';
+import { recordHistory, type Db, type RecordRow } from './write.ts';
 
 export type Child = { id: number; displayName: string };
 export type RefOption = { id: number; label: string };
@@ -15,13 +14,13 @@ export type HistoryEntry = {
   changes: Change[];
 };
 
-const table = (sql: postgres.Sql, kind: Kind) => sql(`health.${KINDS[kind].table}`);
+const table = (sql: Db, kind: Kind) => sql(`health.${KINDS[kind].table}`);
 
-export async function listChildren(sql: postgres.Sql): Promise<Child[]> {
+export async function listChildren(sql: Db): Promise<Child[]> {
   return sql<Child[]>`select id, display_name as "displayName" from piyolog.children order by id`;
 }
 
-export async function listRecords(sql: postgres.Sql, kind: Kind, childId: number): Promise<RecordRow[]> {
+export async function listRecords(sql: Db, kind: Kind, childId: number): Promise<RecordRow[]> {
   const rows = await sql<{ row: RecordRow }[]>`
     select to_jsonb(t) as row from ${table(sql, kind)} t
     where child_id = ${childId} and deleted_at is null
@@ -31,7 +30,7 @@ export async function listRecords(sql: postgres.Sql, kind: Kind, childId: number
 }
 
 // 削除済みも返す（詳細で「削除済み」と履歴を出すため）
-export async function getRecord(sql: postgres.Sql, kind: Kind, id: number): Promise<RecordRow | null> {
+export async function getRecord(sql: Db, kind: Kind, id: number): Promise<RecordRow | null> {
   const [r] = await sql<{ row: RecordRow }[]>`select to_jsonb(t) as row from ${table(sql, kind)} t where id = ${id}`;
   return r?.row ?? null;
 }
@@ -44,12 +43,12 @@ export function recordLabel(kind: Kind, row: Record<string, unknown>): string {
   return date ? `${short}（${date}）` : short;
 }
 
-export async function refOptions(sql: postgres.Sql, kind: Kind, childId: number): Promise<RefOption[]> {
+export async function refOptions(sql: Db, kind: Kind, childId: number): Promise<RefOption[]> {
   return (await listRecords(sql, kind, childId)).map((r) => ({ id: r.id, label: recordLabel(kind, r) }));
 }
 
 // 参照の見出し（削除済みも含めて引く）
-async function refLabels(sql: postgres.Sql, kind: Kind, ids: number[]): Promise<Map<number, string>> {
+async function refLabels(sql: Db, kind: Kind, ids: number[]): Promise<Map<number, string>> {
   if (ids.length === 0) return new Map();
   const rows = await sql<{ row: RecordRow }[]>`select to_jsonb(t) as row from ${table(sql, kind)} t where id = any(${ids})`;
   return new Map(rows.map((r) => [r.row.id, recordLabel(kind, r.row)]));
@@ -64,7 +63,7 @@ export function displayValue(f: Field, v: unknown, refs?: Map<number, string>): 
 }
 
 // 参照の項目ごとに、行に出てくる id の見出しを引く
-export async function refLabelsFor(sql: postgres.Sql, kind: Kind, rows: Record<string, unknown>[]) {
+export async function refLabelsFor(sql: Db, kind: Kind, rows: Record<string, unknown>[]) {
   const out = new Map<string, Map<number, string>>();
   for (const f of KINDS[kind].fields.filter((x) => x.type === 'ref')) {
     const ids = [...new Set(rows.map((r) => r[f.key]).filter((v): v is number => typeof v === 'number'))];
@@ -73,7 +72,7 @@ export async function refLabelsFor(sql: postgres.Sql, kind: Kind, rows: Record<s
   return out;
 }
 
-export async function historyWithChanges(sql: postgres.Sql, kind: Kind, id: number): Promise<HistoryEntry[]> {
+export async function historyWithChanges(sql: Db, kind: Kind, id: number): Promise<HistoryEntry[]> {
   const revs = await recordHistory(sql, kind, id);
   const refs = await refLabelsFor(sql, kind, revs.map((r) => r.data));
   return revs.map((r, i) => {
