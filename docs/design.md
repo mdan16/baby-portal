@@ -688,7 +688,7 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 
 | パス | 内容 |
 |---|---|
-| `/` ホーム | 前回のミルク/授乳からの経過時間（クライアント側で毎秒更新）、今日の授乳回数・ミルク量・おむつ・睡眠合計、直近24時間の睡眠帯（SVG）、睡眠中ならその表示、服薬中の薬、最終取得時刻、アラートバナー。60秒ごとに `invalidateAll()`。Screen Wake Lock |
+| `/` ホーム | 前回のミルク・前回の母乳それぞれからの経過時間（クライアント側で毎秒更新）、今日の授乳回数・ミルク量・おむつ・睡眠合計、直近24時間の睡眠帯（SVG）、睡眠中ならその表示、服薬中の薬、最終取得時刻、アラートバナー。60秒ごとに `invalidateAll()`。Screen Wake Lock |
 | `/piyolog` | ぴよログの記録の一覧（月 → 日）。取り込み元・削除済み・元のデータも見られる（5.2.4） |
 | `/timeline` | piyolog.events と health の記録（visits/medications/vaccinations/notes）を JST の1日ごとに並べ、上に週の帯を出す。分類で絞り込める（5.2.5） |
 | `/health` | 種類別の一覧・追加・編集・削除（論理削除）。各記録に訂正履歴（revisions の差分） |
@@ -707,7 +707,7 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 - `getHome(sql, now): HomeData` … 子どもごとの `ChildHome[]` と、全体の `alerts`
 - `ChildHome`：
   - `child`：`id`・`displayName`・`birthDate`
-  - `lastFeeding`：BreastFeeding / Formula / ExpressedBreastMilk のうち最新の1件（`type`・`at`・`ml`・`leftSec`・`rightSec`）。無ければ null
+  - `lastFormula`・`lastBreast`：Formula（ミルク）と BreastFeeding（母乳）それぞれの最新の1件（`type`・`at`・`ml`・`leftSec`・`rightSec`）。無ければ null。搾母乳（ExpressedBreastMilk）はどちらにも入れない
   - `lastPee`・`lastPoop`：最新の時刻。無ければ null
   - `today`：`daily_summary` の JST の今日の行。行が無ければ件数は 0、量は null（「記録なし」）
   - `sleepBand`：`now - 24h` から `now` に掛かる睡眠区間（`closed` と `ongoing`）を、その範囲に切り詰めた `{ start, end, ongoing }[]`。`ongoing` の終わりは `now`
@@ -738,7 +738,7 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 - 上から：アラートのバナー（warn は赤系、caution は黄系。無ければ出さない）→ 子どもごとのカード → 最終取得時刻
 - 子どものカード：
   - 名前と月齢（誕生日があれば「◯か月」）
-  - 大きく「前回の授乳・ミルク：◯時間◯分前」（種類と量。毎秒ではなく30秒ごとに表示を更新する。分単位の表示なので十分）
+  - 大きく「前回のミルク：◯時間◯分前」と「前回の母乳：◯時間◯分前」を横に並べる（ミルクは時刻と量、母乳は時刻と左右の時間。記録が無ければ「—」。毎秒ではなく30秒ごとに表示を更新する。分単位の表示なので十分）
   - 睡眠中なら「睡眠中（◯時間◯分）」
   - 今日（JST）：授乳回数、ミルク（ml。記録が無ければ「—」）、おしっこ・うんちの回数、睡眠の合計
   - 直近24時間の睡眠帯（SVG）。横軸は24時間前 → 今。JST の 0・6・12・18 時に目盛り。睡眠中の区間は色を変える
