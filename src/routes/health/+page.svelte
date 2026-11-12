@@ -48,6 +48,7 @@
         </ul>
       {/if}
     </section>
+    <p class="small"><a href="/health/summary{data.children.length > 1 ? `?child=${data.child.id}` : ''}">受診用のまとめを見る</a></p>
   {/if}
 </div>
 
