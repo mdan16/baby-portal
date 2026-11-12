@@ -64,6 +64,20 @@
       "when": 1793974154562,
       "tag": "0008_app_chat_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794444765824,
+      "tag": "0009_health_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794444766521,
+      "tag": "0010_health_grants",
+      "breakpoints": true
     }
   ]
 }
