@@ -26,7 +26,7 @@
 | 8 | PVC を Retain の StorageClass で新規作成（既存PVCが無かったため） | 完了 | overlay に `postgres-pvc.yaml`（10Gi）。kustomize の出力を kubeconform で検証（8リソース）。runbook の手順3・6を更新。実際に Bound するかはデプロイ時に確認 |
 | 9 | 自宅の基盤の情報をリポジトリから外す（overlay の雛形化、`docs/local/`） | 完了 | overlay を `overlays/example`（雛形）にし、`overlays/home` と `docs/local/` を gitignore。`deploy.sh` は overlay が無い・`REPLACE_WITH_` が残っていると止まる。履歴を書き換え、全コミットの中身とメッセージに固有名詞が無いことを `git grep` で確認 |
 | 10 | 授乳の秒数が小数で来る問題（実データでポーラーが落ちた） | 完了 | `leftTime` / `rightTime` を四捨五入して整数秒にする。`test/piyolog-parse.test.ts`・`test/piyolog-sync.test.ts` に小数秒のケースを追加（修正前は本番と同じ `invalid input syntax for type integer` で失敗することを確認）、`npm test`・`npm run check` |
-| 11 | テキストのエクスポートの取り込み（ポーラーを動かす前の記録） | 設計済 | design.md 4.2.3 |
+| 11 | テキストのエクスポートの取り込み（ポーラーを動かす前の記録） | 実装中 | `src/lib/server/piyolog/text-export.ts`・`import.ts`、CLI `piyolog import`。`test/piyolog-text-export.test.ts`（架空のフィクスチャで各項目・メモの続き・日記・つないだファイル・エラー、取得の範囲より前だけ・再実行・出し直しの更新と削除・dry-run。矢印の向きを逆にすると落ちることを確認）。`npm test` 200件・`npm run check`・`npm run build`。実データ3か月分（2,602件）をローカルの一時DBに `dist/cli.js` で入れ、エクスポートの日ごとの合計と `daily_summary` を比べた：ミルク・おしっこ・うんちは全58日一致。授乳は11日で±1〜2分（テキストは分単位で、合計は秒で足しているため）。睡眠は1日だけ90分少ない（「寝る」が続いた区間をビューが unpaired として外すため）。本番への取り込みは未 |
 
 ### 自宅クラスタへのデプロイ：完了（2026-11-05）
 

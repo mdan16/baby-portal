@@ -1,5 +1,7 @@
 import type postgres from 'postgres';
 import { createInvite } from '../lib/server/auth/invite.ts';
+import { importTextExport, type ImportCounts } from '../lib/server/piyolog/import.ts';
+import { parseTextExport } from '../lib/server/piyolog/text-export.ts';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -81,4 +83,34 @@ export async function invite(sql: postgres.Sql, o: { user?: string; origin?: str
   if (!created) throw new CliError(`ユーザー ${o.user} がいないか、無効になっています`);
   const path = `/auth/invite/${created.token}`;
   return { url: o.origin ? new URL(path, o.origin).toString() : path, expiresAt: created.expiresAt };
+}
+
+class DryRun extends Error {
+  constructor(readonly counts: ImportCounts) {
+    super('dry run');
+  }
+}
+
+// テキストのエクスポートを取り込む。dryRun ならロールバックして件数だけ返す
+export async function piyologImport(
+  sql: postgres.Sql,
+  o: { child?: string; text: string; dryRun?: boolean },
+  now = new Date(),
+): Promise<ImportCounts> {
+  if (!o.child) throw new CliError('--child を指定してください');
+  const parsed = parseTextExport(o.text);
+  if (!parsed.ok) throw new CliError(`${parsed.line} 行目：${parsed.message}`);
+  if (parsed.export.events.length === 0) throw new CliError('記録がありません（標準入力にファイルを渡してください）');
+  const [child] = await sql<{ id: number }[]>`select id from piyolog.children where slug = ${o.child}`;
+  if (!child) throw new CliError(`子ども ${o.child} が登録されていません`);
+  try {
+    return await sql.begin(async (tx) => {
+      const counts = await importTextExport(tx, child.id, parsed.export, now);
+      if (o.dryRun) throw new DryRun(counts);
+      return counts;
+    });
+  } catch (e) {
+    if (e instanceof DryRun) return e.counts;
+    throw e;
+  }
 }
