@@ -52,6 +52,7 @@
 | 5 | PWA | 完了 | `static/manifest.webmanifest`、`static/icons/`（`scripts/icons.sh` で SVG から作成）、`app.html` のメタ、`src/service-worker.ts`（静的ファイルだけ。型は `tsconfig.service-worker.json` で別に検査）。`node build` で manifest・アイコン・SW が未ログインでも取得でき、正しい Content-Type で返ることを確認。ヘッドレスの Chrome でホームを幅 600 / 1180 で撮って確認（目盛りの重なりを直した）。ホーム画面への追加は単位7で実機で確認する |
 | 6 | K8s（portal・Tailscale Ingress・NetworkPolicy） | 完了 | `deploy/k8s/base/baby-portal.yaml`、NetworkPolicy `baby-portal`、overlay の ConfigMap `baby-portal`（2026-11-06 に K8s の名前とラベルを portal から baby-portal に変更）（tailnet 名は overlays/home にだけ）、`deploy.sh` の rollout 待ち、`kcli.sh` に `PORTAL_ORIGIN`。kubeconform 15リソース。イメージを読み取り専用・portal ロールで動かし、プロキシと同じヘッダー（`X-Forwarded-Host` / `-Proto`、Host は Service 名）で同じ origin は 200、別 origin と http の origin は 403 を確認。`overlays/home` に `REPLACE_WITH_` が残っていると `deploy.sh` が止まることを確認。手順は [runbooks/tailscale.md](runbooks/tailscale.md) |
 | 7 | 実機での確認 | 完了 | 2026-11-06：Tailscale 経由で開き、パスキーで登録・ログインできた（ユーザー1人、パスキー1つ）。ホーム画面への追加・全画面表示、iPad の「画面を消さない」、Tailscale を OFF にすると開けないこと、見た目を確認。2026-11-11：ユーザーの判断で完了とした。2人目の登録と端末の設定は、あとでユーザーが行う（`scripts/kcli.sh user add` → `invite`） |
+| 8 | ぴよログの記録の一覧（`/piyolog`。取り込みの確認用） | 設計済 | design.md 5.2.4 |
 
 ## M5 バックアップ＋リストア確認（M2 と並行）
 

@@ -681,7 +681,8 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 | パス | 内容 |
 |---|---|
 | `/` ホーム | 前回のミルク/授乳からの経過時間（クライアント側で毎秒更新）、今日の授乳回数・ミルク量・おむつ・睡眠合計、直近24時間の睡眠帯（SVG）、睡眠中ならその表示、服薬中の薬、最終取得時刻、アラートバナー。60秒ごとに `invalidateAll()`。Screen Wake Lock |
-| `/timeline` | piyolog.events と health の記録（visits/medications/notes/vaccinations）を時系列で統合し、JSTの日ごとに区切る。種類で絞り込める |
+| `/piyolog` | ぴよログの記録の一覧（月 → 日）。取り込み元・削除済み・元のデータも見られる（5.2.4） |
+| `/timeline` | （まだ作らない）piyolog.events と health の記録（visits/medications/notes/vaccinations）を時系列で統合し、JSTの日ごとに区切る。種類で絞り込める |
 | `/health` | 種類別の一覧・追加・編集・削除（論理削除）。各記録に訂正履歴（revisions の差分） |
 | `/health/summary` | 受診用サマリー：治療中の病気・アレルギー・服薬中の薬・既往歴・予防接種歴を1画面に。印刷用CSS |
 | `/chat`、`/chat/[id]` | 会話一覧・会話。確認カード。プリセット（今日のまとめ / 今週の睡眠 / 相談する / 受診を記録） |
@@ -747,6 +748,75 @@ API の `error.code` は参考として読むが、分岐は HTTP ステータ�
 - `app.html`：`<link rel="manifest">`、`apple-touch-icon`、`theme-color`、`apple-mobile-web-app-capable` / `-title` / `-status-bar-style`。iPhone のホーム画面に追加すると全画面で開く
 - Service Worker（`src/service-worker.ts`）：ビルドの成果物（`/_app/immutable/*`）と `static/` のファイルだけを、版ごとのキャッシュに入れる。HTML・`/api/*`・`/auth/*` などはキャッシュせず、そのままネットワークに流す（健康データを端末に残さない）。新しい版が入ったら古いキャッシュを消す
 - オフラインのときは何も出さない（ブラウザの標準のエラー）。tailnet の外では使えないことが分かれば十分
+
+### 5.2.4 ぴよログの記録の一覧（M2 単位8）
+
+取り込んだ記録（フィードとテキストのエクスポート。4.2・4.2.3）を1件ずつ見て、取り込みが正しいか（日の抜け・二重・値の読み違い）を確かめる。日々の振り返りにも使う。読み取りだけで、ここでは直さない（記録の正はぴよログのアプリ）。
+
+共通のヘッダーに「記録」（`/piyolog`）を足す（ホーム・記録・健康・チャット・設定の順）。
+
+| パス | 中身 |
+|---|---|
+| `/piyolog?child=<id>&month=<YYYY-MM>` | 月の一覧。取り込みの状況と、日ごとの件数・集計 |
+| `/piyolog/<YYYY-MM-DD>?child=<id>&type=<type>&deleted=1` | 1日の記録。種類の絞り込みと、削除済みの表示 |
+
+- `child` は健康記録と同じ解決（無ければ最初の子ども、知らない id は 404。子どもが2人以上なら切り替えを出す）。`resolveChild` を `domain/health/page.ts` から `domain/read/children.ts` に移し、両方から使う
+- `month` を省くと JST の今月。`month`・日付の形が違う、または存在しない日付は 404
+- `type` は知らない type もそのまま受ける（その日に無ければ「該当する記録はありません」）
+- どちらも GET の `load` だけ。form action は無い
+
+**月の一覧**
+
+- 上に取り込みの状況（子どもごと）：
+  - テキストから：件数と、最初の日〜最後の日
+  - フィードから：件数と、最初の日〜最後の日。最終成功の時刻（`feed_state.last_success_at`）
+  - 境界：成功した取得の最も古い `range_from`（4.2.3 の「取り込む範囲」と同じ値）。「これより前はテキストから取り込みます」。成功した取得が無ければ「まだ取得していません」
+  - 件数は削除済みを数えない
+- 月の切り替え：前の月 / 次の月。最初の記録の月より前と、今月より後には進めない（ボタンを出さない）
+- 日ごとの行（新しい日が上）：日付（曜日）、件数、取り込み元の内訳（テキスト ◯ / フィード ◯）、授乳回数・ミルク・睡眠・おしっこ・うんち（`daily_summary`。ホームと同じ整形）。押すと1日の記録へ
+- **記録の無い日も行を出す**（「記録なし」と薄く）。抜けに気づくため。範囲は、その月のうち最初の記録の日から今日（JST）まで。記録が1件も無い子どもは「記録がありません」だけ
+
+**1日の記録**
+
+- 見出し：日付（曜日）、前の日 / 次の日（削除していない記録がある、いちばん近い日へ。無ければ出さない）、月の一覧へ戻る
+- その日の集計（`daily_summary`。月の一覧の行と同じ項目）
+- 種類の絞り込み：「すべて」と、その日にある種類（件数付き）のチップ。リンク（`type`）で切り替える
+- 「削除済みも出す」：`deleted=1` のリンクで切り替える。削除済みの行は薄くし、「削除済み」と出す。集計・件数・チップの件数には含めない
+- 記録の行（時刻の古い順。同じ時刻は `event_id` の順で、ビューと同じ）：
+  - 時刻（JST の `H:MM`）、種類、値、メモ（改行を残す）、取り込み元（「テキスト」/「フィード」の小さな印）
+  - 寝る：`sleep_sessions` の `sleep_event_id` で引き、`closed` なら長さ（「2時間25分」）、`ongoing` は「睡眠中」、`too_long` は「16時間超（記録漏れ？）」、`unpaired` は「起きるの記録なし」。起きる：`start_unknown` の `sleep_event_id`（＝WakeUp の event_id）に当たれば「寝るの記録なし」
+  - 行を開く（`<details>`）と、元のデータ（`raw` を整形した JSON）と、最初に取り込んだ・最後に見た・内容が変わった・削除した日時（JST）。知らない type や raw にしかない項目の確認用
+- メモは画面に出す（`share_memo_with_ai` は Claude に渡すかどうかの設定で、画面の表示とは別）。表示は `{text}` の補間だけ（5.2）
+
+**種類の名前と値の整形**（`src/lib/format.ts`。単体テストを書く）
+
+- `EVENT_LABEL`：type → 日本語。ぴよログのアプリの語（4.2.3 の表と同じ）に、Foot は「足サイズ」。`CustomN` は「カスタムN」、知らない type は type のまま
+- `eventValue(e)`：値の1行。未入力（NULL）は出さない
+
+| type | 表示 |
+|---|---|
+| Formula / ExpressedBreastMilk / Pumping / Drink | `120ml` |
+| BreastFeeding | `last` が right なら「左 5分 → 右 6分」、left なら「右 6分 → 左 5分」、無ければ「左 5分 / 右 6分」。片側だけならその側だけ。秒が60で割り切れなければ「5分30秒」 |
+| Temperature / Weight / Height / Head / Chest | 値と `value_unit`（`36.8°C`・`3.2kg`・`50cm`） |
+| Foot | 「左 ◯cm / 右 ◯cm」 |
+| Poop | 量・硬さ・色を日本語にして「/」でつなぐ（4.2.3 の語。例「多め/やわらかめ/橙」） |
+| それ以外 | なし |
+
+**読み取り**（`src/lib/server/domain/read/piyolog.ts`。実物の DB でテストする）
+
+- 取り込み元は `event_id` で決める：`starts_with(event_id, 'text:')` ならテキスト、それ以外はフィード（4.2.3）
+- `importStatus(sql, childId)`：上の「取り込みの状況」
+- `monthDays(sql, childId, month, now)`：日ごとの `{ day, count, textCount, feedCount, summary }[]`。記録の無い日は件数 0・`summary` は null。JST の日付で数える（`(occurred_at at time zone 'Asia/Tokyo')::date`）
+- `dayRecords(sql, childId, date, { type, includeDeleted })`：その日の行（正規化列・memo・raw・取り込み元・睡眠の情報・各日時）、種類ごとの件数、`prevDay` / `nextDay`、集計
+- 件数は年に数千行なので、既存の索引（`(child_id, occurred_at) where deleted_at is null`）で足りる。削除済みを含めるときは索引が使えないが、1日・1人分なので気にしない
+
+**画面**：`src/routes/piyolog/+page.*`・`[date]/+page.*`、`src/lib/components/piyolog/`。スマホでは1行を「時刻・種類・値」の1段＋メモの段にし、iPad でも1列（行が横に長くなるだけなので2カラムにしない）
+
+**テスト**
+
+- `test/piyolog-list.test.ts`（実物の DB）：取り込み元の判定、境界（失敗した取得は数えない）、記録の無い日が件数 0 で並ぶこと・範囲の両端、削除済みは件数に入らず `includeDeleted` のときだけ行に出る、種類の絞り込み、前の日 / 次の日が記録の無い日と削除済みだけの日を飛ばす、JST の日の境界（23:59 と 0:00）、睡眠の情報の付き方（closed・ongoing・too_long・unpaired・start_unknown）、別の子どもの記録が混ざらない
+- `test/format.test.ts`：`EVENT_LABEL`（CustomN・知らない type）と `eventValue`（上の表の各行、未入力、秒の端数）
+- 開発サーバーで、パスキーでログイン → 月の一覧 → 1日の記録 → 絞り込み・削除済みの表示。不正な月・日付・子どもは 404。ヘッドレス Chrome で幅 375 / 1180 を撮り、ヘッダーが折り返さないこと
 
 ### 5.3 ログ
 
