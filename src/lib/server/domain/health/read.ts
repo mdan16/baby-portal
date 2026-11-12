@@ -2,7 +2,6 @@
 import { KINDS, type Field, type Kind } from './kinds.ts';
 import { recordHistory, type Db, type RecordRow } from './write.ts';
 
-export type Child = { id: number; displayName: string };
 export type RefOption = { id: number; label: string };
 export type Change = { label: string; from: string; to: string };
 export type HistoryEntry = {
@@ -15,10 +14,6 @@ export type HistoryEntry = {
 };
 
 const table = (sql: Db, kind: Kind) => sql(`health.${KINDS[kind].table}`);
-
-export async function listChildren(sql: Db): Promise<Child[]> {
-  return sql<Child[]>`select id, display_name as "displayName" from piyolog.children order by id`;
-}
 
 export async function listRecords(sql: Db, kind: Kind, childId: number): Promise<RecordRow[]> {
   const rows = await sql<{ row: RecordRow }[]>`

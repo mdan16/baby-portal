@@ -26,6 +26,11 @@
   </section>
 
   <section class="card">
+    <h2>ぴよログ</h2>
+    <p><a href="/piyolog">取り込みの状況と記録の一覧</a></p>
+  </section>
+
+  <section class="card">
     <h2>今月の利用額（{data.cost.month}）</h2>
     <p class="amount">${data.cost.usd.toFixed(2)}<span class="muted">（概算 {Math.round(data.cost.usd * YEN_PER_USD)} 円）</span></p>
     <p class="muted small">夫婦の合計です。月の上限は Anthropic Console で設定しています。</p>
