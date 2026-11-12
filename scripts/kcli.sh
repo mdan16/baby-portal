@@ -13,7 +13,7 @@ console.log(JSON.stringify({
     securityContext: { runAsNonRoot: true, runAsUser: 1000 },
     imagePullSecrets: [{ name: "ghcr-pull" }],
     containers: [{
-      name: "cli", image, stdin: true, tty: process.env.TTY === "1",
+      name: "cli", image, stdin: true, stdinOnce: true, tty: process.env.TTY === "1",
       command: ["node", "dist/cli.js", ...args],
       env: [
         { name: "OWNER_PASSWORD", valueFrom: { secretKeyRef: { name: "postgres-owner", key: "password" } } },
