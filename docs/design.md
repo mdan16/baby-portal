@@ -1006,6 +1006,7 @@ create table app.settings (
   - 「相談する」は、次の発言を相談用のモデルで送る（`preset: 'consult'`）。画面にモデル名は出さない
   - 返事は届いた分から表示する。送信中は入力欄を無効にする
   - 表示は Svelte の通常の補間だけ（`{@html}` は使わない）。改行は CSS（`white-space: pre-wrap`）で出す
+  - スマホの幅で横にスクロールしないようにする。ページのグリッドの列は `minmax(0, 1fr)` にし、会話の一覧の長い題名（1行で「…」で切る）で列が画面より広がらないようにする
 - 共通のヘッダー（ホーム・チャットの切り替え、表示名、ログアウト）を `src/lib/components/AppHeader.svelte` にし、ホームとチャットで使う
 - SSE の組み立てと読み取りは `src/lib/sse.ts`（サーバーとブラウザの両方で使う）。単体テストを書く
 - 動作の確認は、SDK の向き先（`ANTHROPIC_BASE_URL`）を Anthropic の形式で返す偽のサーバーにして、`node build` に対して行う

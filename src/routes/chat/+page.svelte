@@ -29,6 +29,7 @@
     margin: 0 auto;
     padding: 0.75rem 1rem 1rem;
     display: grid;
+    grid-template-columns: minmax(0, 1fr); /* 長い題名などで列が画面より広がらないように */
     gap: 1rem;
   }
   h2 {
