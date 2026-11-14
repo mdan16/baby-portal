@@ -74,6 +74,7 @@
       <label class="wake">
         <input type="checkbox" checked={wake.enabled} onchange={(e) => wake.set(e.currentTarget.checked)} />
         画面を消さない
+        {#if wake.pending}<span class="hint">（画面に触れると有効）</span>{/if}
       </label>
     {/if}
   </footer>
@@ -116,6 +117,9 @@
     display: inline-flex;
     gap: 0.35rem;
     align-items: center;
+  }
+  .hint {
+    font-size: 0.8rem;
   }
   .muted {
     color: var(--muted);
